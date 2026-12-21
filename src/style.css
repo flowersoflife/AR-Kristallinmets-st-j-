@@ -5,7 +5,7 @@ html, body { margin: 0; height: 100%; background: #12101c; color: #eee; }
 header { padding: 10px 14px; }
 h1 { margin: 0; font-size: 1.2rem; color: #5ef2ff; }
 #status { font-size: .85rem; opacity: .7; }
-#radar { flex: 1; width: 100%; touch-action: none; }
+#radar { flex: 1; min-height: 0; width: 100%; touch-action: none; }
 #info { padding: 8px 14px; min-height: 2.6em; font-size: 1rem; }
 .buttons { display: flex; gap: 8px; padding: 0 14px 14px; }
 button { flex: 1; padding: 14px; font-size: 1rem; border: 0; border-radius: 10px; background: #7b5cff; color: #fff; }
@@ -23,3 +23,8 @@ button[hidden] { display: none; }
 .ar-overlay { position: fixed; inset: 0; z-index: 12; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px); }
 .ar-msg { align-self: center; background: rgba(18,16,28,.75); padding: 10px 16px; border-radius: 10px; font-size: 1.05rem; text-align: center; }
 .ar-close { pointer-events: auto; flex: none; align-self: center; width: 60%; background: rgba(43,40,64,.9); }
+button.finder-btn { flex: none; margin: 0 14px 10px; width: calc(100% - 28px); background: #1f6f7a; }
+.finder-labels { position: fixed; inset: 0; pointer-events: none; }
+.finder-label { position: absolute; left: 0; top: 0; background: rgba(18,16,28,.7); color: #5ef2ff; padding: 3px 8px; border-radius: 8px; font-weight: 600; font-size: .95rem; white-space: nowrap; }
+.finder-label[hidden] { display: none; }
+.ar-overlay .ar-encounter { pointer-events: auto; align-self: center; width: 80%; margin: auto 0 10px; }

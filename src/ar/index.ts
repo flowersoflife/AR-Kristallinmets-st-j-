@@ -24,8 +24,16 @@ export async function runEncounter(mode: ArMode): Promise<boolean> {
   return runFallbackEncounter();
 }
 
+export async function runFinderView(
+  opts: import('./finder').FinderOptions,
+): Promise<'closed' | 'encounter'> {
+  const { runFinder } = await import('./finder');
+  return runFinder(opts);
+}
+
 /** Lataa AR-moduulit etukäteen, jotta AR-istunto ehtii käynnistyä napautuksen aikana. */
 export function preloadAr(mode: ArMode): void {
   if (mode === 'webxr') void import('./webxr');
   void import('./fallback');
+  void import('./finder');
 }

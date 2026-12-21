@@ -30,5 +30,5 @@ Simulaatiotila: lisää osoitteeseen `?sim`. AR:n varatilan voi pakottaa lisää
 - `src/core` – maantiede (etäisyys, suuntima, paikallinen koordinaatisto) ja siemennetty satunnaisuus
 - `src/location` – sijaintilähteet (selaimen GPS, simulaatio) ja Kalman-suodatin
 - `src/game` – pelialue ja kristallit
-- `src/ar` – AR-kohtaaminen: WebXR (maahan osuminen) ja varatila (kamera + asentoanturi)
+- `src/ar` – AR: etsintänäkymä (kaikki kristallit valopylväinä kompassisuunnissa), lähikohtaaminen WebXR:llä ja varatila (kamera + asentoanturi)
 - `tests` – Vitest-testit

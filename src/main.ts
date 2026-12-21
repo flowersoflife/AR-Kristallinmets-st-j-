@@ -1,6 +1,6 @@
 import './style.css';
 import { type LatLon, bearingDeg, fromLocal, toLocal } from './core/geo';
-import { type ArMode, detectArMode, preloadAr, runEncounter } from './ar';
+import { type ArMode, detectArMode, preloadAr, runEncounter, runFinderView } from './ar';
 import { Arena, type Crystal, DEFAULT_ARENA } from './game/arena';
 import { PositionKalman } from './location/kalman';
 import { SimulatedGps } from './location/simulator';
@@ -21,6 +21,7 @@ const ctx = canvas.getContext('2d')!;
 const btnArena = $<HTMLButtonElement>('btn-arena');
 const btnSource = $<HTMLButtonElement>('btn-source');
 const btnEncounter = $<HTMLButtonElement>('btn-encounter');
+const btnFinder = $<HTMLButtonElement>('btn-finder');
 
 const params = new URLSearchParams(location.search);
 let simMode = params.has('sim');
@@ -80,7 +81,7 @@ function setEncounter(c: Crystal | null): void {
   btnEncounter.hidden = !c;
 }
 
-btnEncounter.addEventListener('click', async () => {
+async function startEncounter(): Promise<void> {
   const target = encounterTarget;
   if (!target || !arena || inEncounter) return;
   inEncounter = true;
@@ -99,6 +100,28 @@ btnEncounter.addEventListener('click', async () => {
     checkEncounter();
     draw();
   }
+}
+
+btnEncounter.addEventListener('click', () => void startEncounter());
+
+btnFinder.addEventListener('click', async () => {
+  if (!arena || inEncounter) return;
+  inEncounter = true;
+  let result: 'closed' | 'encounter' = 'closed';
+  try {
+    result = await runFinderView({
+      getPos: () => pos,
+      getTargets: () => arena?.crystals ?? [],
+      encounterM: ENCOUNTER_M,
+    });
+  } catch (e) {
+    statusEl.textContent = `Kameravirhe: ${(e as Error).message}`;
+  } finally {
+    inEncounter = false;
+    checkEncounter();
+    draw();
+  }
+  if (result === 'encounter') void startEncounter();
 });
 
 function compass(deg: number): string {
@@ -111,6 +134,7 @@ btnArena.addEventListener('click', () => {
   arena = new Arena(pos, { ...DEFAULT_ARENA, seed: Date.now() & 0xffff });
   score = 0;
   setEncounter(null);
+  btnFinder.hidden = false;
   preloadAr(arMode);
   checkEncounter();
   draw();
@@ -191,6 +215,7 @@ function diamond(x: number, y: number, r: number): void {
 }
 
 window.addEventListener('resize', resize);
+new ResizeObserver(resize).observe(canvas);
 resize();
 startSource();
 

@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import { type LatLon, bearingDeg, distanceM, toLocal } from '../core/geo';
+import { CameraView } from './cameraView';
+import { CrystalObject } from './crystal';
+import { Overlay } from './overlay';
+
+export interface FinderTarget {
+  id: number;
+  pos: LatLon;
+  collected: boolean;
+}
+
+export interface FinderOptions {
+  getPos: () => LatLon | null;
+  getTargets: () => FinderTarget[];
+  /** Etäisyys, jolla lähikohtaamisen nappi tulee näkyviin. */
+  encounterM: number;
+}
+
+/** Valopylvään korkeus metreinä (näkyy kaukaa pellon yli). */
+const BEAM_HEIGHT_M = 25;
+
+interface Beacon {
+  group: THREE.Group;
+  crystal: CrystalObject;
+  beam: THREE.Mesh;
+  label: HTMLDivElement;
+}
+
+/**
+ * Etsintänäkymä: kamerakuvaan piirretään pellon kaikki kristallit valopylväinä
+ * oikeisiin kompassisuuntiin. Kauempana olevia suurennetaan, jotta ne erottuvat.
+ * Palauttaa 'encounter', jos pelaaja painoi lähikohtaamisen nappia.
+ */
+export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encounter'> {
+  const view = new CameraView({ wantAbsolute: true, far: 600 });
+  await view.start();
+  const overlay = new Overlay(document.body);
+  overlay.root.classList.add('finder');
+  const labels = document.createElement('div');
+  labels.className = 'finder-labels';
+  overlay.root.prepend(labels);
+  const encounterBtn = document.createElement('button');
+  encounterBtn.className = 'encounter ar-encounter';
+  encounterBtn.textContent = '✦ Kohtaa kristalli (AR)';
+  encounterBtn.hidden = true;
+  overlay.root.insertBefore(encounterBtn, overlay.closeBtn);
+  overlay.closeBtn.textContent = 'Takaisin tutkaan';
+
+  const beamGeo = new THREE.CylinderGeometry(0.25, 0.25, BEAM_HEIGHT_M, 12, 1, true);
+  beamGeo.translate(0, BEAM_HEIGHT_M / 2, 0);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0x5ef2ff,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const beacons = new Map<number, Beacon>();
+  const beaconFor = (t: FinderTarget): Beacon => {
+    let b = beacons.get(t.id);
+    if (!b) {
+      const group = new THREE.Group();
+      const crystal = new CrystalObject(0.5);
+      crystal.group.position.y = 1;
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      group.add(crystal.group, beam);
+      view.scene.add(group);
+      const label = document.createElement('div');
+      label.className = 'finder-label';
+      labels.append(label);
+      b = { group, crystal, beam, label };
+      beacons.set(t.id, b);
+    }
+    return b;
+  };
+
+  const v = new THREE.Vector3();
+  const startT = performance.now();
+
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (r: 'closed' | 'encounter') => {
+      if (done) return;
+      done = true;
+      view.dispose();
+      overlay.remove();
+      resolve(r);
+    };
+    overlay.closeBtn.addEventListener('click', () => end('closed'));
+    encounterBtn.addEventListener('click', () => end('encounter'));
+
+    let last = performance.now();
+    view.renderer.setAnimationLoop(() => {
+      const now = performance.now();
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      view.updateOrientation(0.2);
+      const pos = opts.getPos();
+      const heading = view.headingDeg();
+      let nearest: { d: number; b: number } | null = null;
+
+      for (const t of opts.getTargets()) {
+        const b = beaconFor(t);
+        if (t.collected || !pos) {
+          b.group.visible = false;
+          b.label.hidden = true;
+          continue;
+        }
+        const d = distanceM(pos, t.pos);
+        const l = toLocal(pos, t.pos);
+        b.group.visible = true;
+        b.group.position.set(l.x, 0, -l.y);
+        // Kauempana suurempi, jotta näkyy (noin vakiokokoisena ruudulla yli 12 m päässä).
+        const s = Math.max(1, d / 12);
+        b.group.scale.setScalar(s);
+        // Pylväs pysyy ruudulla ohuena viivana (säde vähintään 0,5 m, kaukana ~0,6 % etäisyydestä).
+        const br = Math.max(0.5, d * 0.006) / (0.25 * s);
+        b.beam.scale.set(br, 1, br);
+        b.crystal.update(dt);
+        if (!nearest || d < nearest.d) nearest = { d, b: bearingDeg(pos, t.pos) };
+
+        v.set(l.x, 1 + Math.max(1, d / 12) * 1.2, -l.y).project(view.camera);
+        const onScreen = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+        b.label.hidden = !onScreen;
+        if (onScreen) {
+          b.label.textContent = `${d.toFixed(0)} m`;
+          b.label.style.transform = `translate(${((v.x + 1) / 2) * 100}vw, ${((1 - v.y) / 2) * 100}dvh) translate(-50%, -150%)`;
+        }
+      }
+
+      encounterBtn.hidden = !nearest || nearest.d > opts.encounterM;
+      if (!pos) overlay.say('Odotetaan sijaintia…');
+      else if (!nearest) overlay.say('Kaikki kristallit kerätty!');
+      else if (!encounterBtn.hidden) overlay.say('Kristalli on aivan lähellä!');
+      else {
+        const rel = ((nearest.b - heading + 540) % 360) - 180;
+        const side = Math.abs(rel) < 25 ? 'edessä' : rel < 0 ? '← vasemmalla' : 'oikealla →';
+        const warn =
+          !view.absolute && now - startT > 2000 ? ' (kompassi ei käytössä, suunnat arvioita)' : '';
+        overlay.say(`Lähin kristalli ${nearest.d.toFixed(0)} m ${side}${warn}`);
+      }
+      view.renderer.render(view.scene, view.camera);
+    });
+  });
+}
