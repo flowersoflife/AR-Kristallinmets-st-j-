@@ -1,0 +1,9 @@
+{
+  "name": "Kristallinmetsästäjä",
+  "short_name": "Kristallit",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#12101c",
+  "theme_color": "#12101c",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

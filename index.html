@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#12101c" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Kristallinmetsästäjä</title>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>Kristallinmetsästäjä</h1>
+        <div id="status">Käynnistetään…</div>
+      </header>
+      <canvas id="radar"></canvas>
+      <div id="info">Seiso pellon laidalla ja paina "Luo pelialue".</div>
+      <div class="buttons">
+        <button id="btn-arena" disabled>Luo pelialue</button>
+        <button id="btn-source" class="secondary">Vaihda</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
