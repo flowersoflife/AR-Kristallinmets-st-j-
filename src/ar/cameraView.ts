@@ -59,7 +59,9 @@ export class CameraView {
         /* jatketaan ilman anturia */
       }
     }
-    if (this.wantAbsolute && 'ondeviceorientationabsolute' in window) {
+    if (await this.tryFusedSensor()) {
+      // Gyroskoopilla tasoitettu anturi käytössä (Androidin Chrome).
+    } else if (this.wantAbsolute && 'ondeviceorientationabsolute' in window) {
       window.addEventListener('deviceorientationabsolute', this.onOrient as EventListener);
     } else {
       window.addEventListener('deviceorientation', this.onOrient);
@@ -67,7 +69,74 @@ export class CameraView {
     window.addEventListener('resize', this.onResize);
   }
 
+  /** Mikä suunta-anturi on käytössä (näytetään vianetsintää varten). */
+  sensorName = 'ei anturia';
+  private sensor: OrientationSensorLike | null = null;
+  private readonly enuToThree = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    -Math.PI / 2,
+  );
+  private readonly sq = new THREE.Quaternion();
+
+  /**
+   * Generic Sensor API: AbsoluteOrientationSensor yhdistää gyroskoopin, kiihtyvyysanturin ja
+   * magnetometrin, joten suunta on paljon vakaampi kuin deviceorientation-tapahtumissa.
+   * Laitteen koordinaatisto (referenceFrame 'screen') vastaa three.js-kameran koordinaatistoa,
+   * ja maailman ENU-koordinaatisto (itä, pohjoinen, ylös) käännetään three.js:n Y-ylös-muotoon.
+   */
+  private async tryFusedSensor(): Promise<boolean> {
+    const w = window as unknown as Record<string, unknown>;
+    const name = this.wantAbsolute ? 'AbsoluteOrientationSensor' : 'RelativeOrientationSensor';
+    const Ctor = w[name] as (new (o: object) => OrientationSensorLike) | undefined;
+    if (!Ctor) return false;
+    try {
+      const needed = this.wantAbsolute
+        ? ['accelerometer', 'gyroscope', 'magnetometer']
+        : ['accelerometer', 'gyroscope'];
+      const states = await Promise.all(
+        needed.map((n) =>
+          navigator.permissions
+            .query({ name: n as PermissionName })
+            .then((r) => r.state)
+            .catch(() => 'granted'),
+        ),
+      );
+      if (states.includes('denied')) return false;
+      const sensor = new Ctor({ frequency: 60, referenceFrame: 'screen' });
+      const ok = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), 1500);
+        sensor.addEventListener('reading', () => {
+          clearTimeout(timer);
+          resolve(true);
+        }, { once: true });
+        sensor.addEventListener('error', () => {
+          clearTimeout(timer);
+          resolve(false);
+        }, { once: true });
+        sensor.start();
+      });
+      if (!ok) {
+        sensor.stop();
+        return false;
+      }
+      sensor.addEventListener('reading', () => {
+        const q = sensor.quaternion;
+        if (!q) return;
+        this.target.copy(this.enuToThree).multiply(this.sq.fromArray(q));
+        if (!this.hasOrientation) this.camera.quaternion.copy(this.target);
+        this.hasOrientation = true;
+      });
+      this.sensor = sensor;
+      this.absolute = this.wantAbsolute;
+      this.sensorName = this.wantAbsolute ? 'gyro+kompassi' : 'gyro';
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   dispose(): void {
+    this.sensor?.stop();
     window.removeEventListener('deviceorientationabsolute', this.onOrient as EventListener);
     window.removeEventListener('deviceorientation', this.onOrient);
     window.removeEventListener('resize', this.onResize);
@@ -102,6 +171,7 @@ export class CameraView {
 
   private onOrient = (e: DeviceOrientationEvent) => {
     if (e.alpha === null || e.beta === null || e.gamma === null) return;
+    this.sensorName = e.type === 'deviceorientationabsolute' || e.absolute ? 'kompassi' : 'asentoanturi';
     let alpha = e.alpha;
     const ios = e as DeviceOrientationEvent & { webkitCompassHeading?: number };
     if (e.absolute || e.type === 'deviceorientationabsolute') {
@@ -122,4 +192,10 @@ export class CameraView {
     if (!this.hasOrientation) this.camera.quaternion.copy(this.target);
     this.hasOrientation = true;
   };
+}
+
+interface OrientationSensorLike extends EventTarget {
+  quaternion: number[] | null;
+  start(): void;
+  stop(): void;
 }

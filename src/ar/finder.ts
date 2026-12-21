@@ -46,6 +46,9 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
   encounterBtn.hidden = true;
   overlay.root.insertBefore(encounterBtn, overlay.closeBtn);
   overlay.closeBtn.textContent = 'Takaisin tutkaan';
+  const sensorEl = document.createElement('div');
+  sensorEl.className = 'finder-sensor';
+  overlay.root.insertBefore(sensorEl, overlay.closeBtn);
 
   const beamGeo = new THREE.CylinderGeometry(0.25, 0.25, BEAM_HEIGHT_M, 12, 1, true);
   beamGeo.translate(0, BEAM_HEIGHT_M / 2, 0);
@@ -62,6 +65,7 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
     let b = beacons.get(t.id);
     if (!b) {
       const group = new THREE.Group();
+      group.visible = false;
       const crystal = new CrystalObject(0.5);
       crystal.group.position.y = 1;
       const beam = new THREE.Mesh(beamGeo, beamMat);
@@ -77,6 +81,7 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
   };
 
   const v = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
   const startT = performance.now();
 
   return new Promise((resolve) => {
@@ -96,7 +101,7 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
       const now = performance.now();
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      view.updateOrientation(0.2);
+      view.updateOrientation(view.sensorName.startsWith('gyro') ? 0.5 : 0.08);
       const pos = opts.getPos();
       const heading = view.headingDeg();
       let nearest: { d: number; b: number } | null = null;
@@ -110,8 +115,11 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
         }
         const d = distanceM(pos, t.pos);
         const l = toLocal(pos, t.pos);
+        // GPS päivittyy kerran sekunnissa: liu'utetaan pylväs uuteen kohtaan hyppäämisen sijaan.
+        tmp.set(l.x, 0, -l.y);
+        if (!b.group.visible || b.group.position.distanceTo(tmp) > 30) b.group.position.copy(tmp);
+        else b.group.position.lerp(tmp, 1 - Math.exp(-dt * 1.5));
         b.group.visible = true;
-        b.group.position.set(l.x, 0, -l.y);
         // Kauempana suurempi, jotta näkyy (noin vakiokokoisena ruudulla yli 12 m päässä).
         const s = Math.max(1, d / 12);
         b.group.scale.setScalar(s);
@@ -121,7 +129,7 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
         b.crystal.update(dt);
         if (!nearest || d < nearest.d) nearest = { d, b: bearingDeg(pos, t.pos) };
 
-        v.set(l.x, 1 + Math.max(1, d / 12) * 1.2, -l.y).project(view.camera);
+        v.copy(b.group.position).setY(1 + s * 1.2).project(view.camera);
         const onScreen = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
         b.label.hidden = !onScreen;
         if (onScreen) {
@@ -140,6 +148,7 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
         const warn =
           !view.absolute && now - startT > 2000 ? ' (kompassi ei käytössä, suunnat arvioita)' : '';
         overlay.say(`Lähin kristalli ${nearest.d.toFixed(0)} m ${side}${warn}`);
+        sensorEl.textContent = `Suunta-anturi: ${view.sensorName}`;
       }
       view.renderer.render(view.scene, view.camera);
     });
