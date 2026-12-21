@@ -58,7 +58,7 @@ export async function runFallbackEncounter(): Promise<boolean> {
       const now = performance.now();
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      view.updateOrientation(0.5);
+      view.updateOrientation(dt, 0.12, 0.8);
       if (view.hasOrientation && !placedWithSensor) {
         // Ensimmäinen anturilukema: kristalli sinne, minne puhelin osoittaa.
         placedWithSensor = true;

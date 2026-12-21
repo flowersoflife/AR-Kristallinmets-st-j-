@@ -118,7 +118,8 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
       const now = performance.now();
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      view.updateOrientation(view.sensorName.startsWith('gyro') ? 0.5 : 0.08);
+      // Rauhallinen näkymä: liukuva keskiarvo ja alle 2° nykäykset ohitetaan.
+      view.updateOrientation(dt, view.sensorName.startsWith('gyro') ? 0.35 : 0.6, 2);
       const pos = opts.getPos();
       const heading = view.headingDeg();
       let nearest: { d: number; b: number } | null = null;

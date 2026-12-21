@@ -129,7 +129,7 @@ export class CameraView {
           offset = sample;
         } else {
           // Ei korjata nopeassa käännöksessä, jolloin kompassi on epäluotettavimmillaan.
-          if (turnRate > 45) return;
+          if (turnRate > 20) return;
           // Ensimmäiset 2 s nopeasti kohdalleen, sen jälkeen hitaasti.
           const tau = samples < 120 ? 0.4 : YAW_TAU_S;
           offset = wrap180(offset + wrap180(sample - offset) * (1 - Math.exp(-dt / tau)));
@@ -171,9 +171,21 @@ export class CameraView {
     return (THREE.MathUtils.radToDeg(Math.atan2(f.x, -f.z)) + 360) % 360;
   }
 
-  /** Pehmentää anturin tärinää; kutsu joka ruudulla. */
-  updateOrientation(smoothing = 0.25): void {
-    if (this.hasOrientation) this.camera.quaternion.slerp(this.target, smoothing);
+  private following = false;
+
+  /**
+   * Tasoittaa anturin tärinää; kutsu joka ruudulla.
+   * - tauS: liukuvan keskiarvon aikavakio (suurempi = rauhallisempi, mutta viiveellisempi)
+   * - deadbandDeg: tätä pienempiä heilahduksia ei seurata lainkaan (hystereesi)
+   * Isoissa käännöksissä seurataan nopeammin, ettei näkymä laahaa kauas perässä.
+   */
+  updateOrientation(dt: number, tauS = 0.3, deadbandDeg = 1.5): void {
+    if (!this.hasOrientation) return;
+    const angle = THREE.MathUtils.radToDeg(this.camera.quaternion.angleTo(this.target));
+    if (!this.following && angle < deadbandDeg) return;
+    this.following = angle > deadbandDeg * 0.3;
+    const tau = tauS / (1 + angle / 15);
+    this.camera.quaternion.slerp(this.target, 1 - Math.exp(-dt / tau));
   }
 
   private onResize = () => {
@@ -219,7 +231,7 @@ interface OrientationSensorLike extends EventTarget {
 }
 
 /** Kompassin hidas korjausaikavakio sekunteina. */
-const YAW_TAU_S = 6;
+const YAW_TAU_S = 15;
 
 function wrap180(d: number): number {
   return ((((d + 180) % 360) + 360) % 360) - 180;
