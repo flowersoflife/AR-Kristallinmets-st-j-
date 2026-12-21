@@ -5,7 +5,7 @@ html, body { margin: 0; height: 100%; background: #12101c; color: #eee; }
 header { padding: 10px 14px; }
 h1 { margin: 0; font-size: 1.2rem; color: #5ef2ff; }
 #status { font-size: .85rem; opacity: .7; }
-#radar { flex: 1; min-height: 0; width: 100%; touch-action: none; }
+#radar { flex: 1; min-height: 0; background: #1b1830; width: 100%; touch-action: none; }
 #info { padding: 8px 14px; min-height: 2.6em; font-size: 1rem; }
 .buttons { display: flex; gap: 8px; padding: 0 14px 14px; }
 button { flex: 1; padding: 14px; font-size: 1rem; border: 0; border-radius: 10px; background: #7b5cff; color: #fff; }

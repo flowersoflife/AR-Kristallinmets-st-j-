@@ -1,15 +1,16 @@
 import './style.css';
 import { type LatLon, bearingDeg, fromLocal, toLocal } from './core/geo';
-import { type ArMode, detectArMode, preloadAr, runEncounter, runFinderView } from './ar';
+import { preloadAr, runFinderView } from './ar';
 import { Arena, type Crystal, DEFAULT_ARENA } from './game/arena';
 import { PositionKalman } from './location/kalman';
 import { SimulatedGps } from './location/simulator';
 import { BrowserGps, type LocationSource, type PositionFix } from './location/source';
+import { TileLayer } from './map/tiles';
 
-/** Etäisyys, jolla kristallin AR-kohtaaminen avautuu. */
-const ENCOUNTER_M = 8;
-/** Kohtaamisnappi katoaa vasta tätä kauempana, ettei GPS:n heilunta vilkuta sitä. */
-const ENCOUNTER_EXIT_M = 12;
+/** Etäisyys, jolla kristallin voi kerätä. */
+const COLLECT_M = 10;
+/** Keräysnappi katoaa vasta tätä kauempana, ettei GPS:n heilunta vilkuta sitä. */
+const COLLECT_EXIT_M = 14;
 /** Simulaation oletusaloituspiste, jos oikeaa sijaintia ei ole. */
 const SIM_ORIGIN: LatLon = { lat: 60.4045, lon: 25.1053 };
 
@@ -20,7 +21,7 @@ const canvas = $<HTMLCanvasElement>('radar');
 const ctx = canvas.getContext('2d')!;
 const btnArena = $<HTMLButtonElement>('btn-arena');
 const btnSource = $<HTMLButtonElement>('btn-source');
-const btnEncounter = $<HTMLButtonElement>('btn-encounter');
+const btnCollect = $<HTMLButtonElement>('btn-collect');
 const btnFinder = $<HTMLButtonElement>('btn-finder');
 
 const params = new URLSearchParams(location.search);
@@ -31,10 +32,9 @@ let raw: PositionFix | null = null;
 let pos: LatLon | null = null;
 let arena: Arena | null = null;
 let score = 0;
-let arMode: ArMode = 'fallback';
 let encounterTarget: Crystal | null = null;
 let inEncounter = false;
-void detectArMode().then((m) => (arMode = m));
+const tiles = new TileLayer(() => draw());
 
 function startSource(): void {
   source?.stop();
@@ -64,11 +64,11 @@ function checkEncounter(): void {
     infoEl.textContent = `Kaikki kristallit kerätty! Pisteet: ${score}`;
     return;
   }
-  const limit = encounterTarget === n.crystal ? ENCOUNTER_EXIT_M : ENCOUNTER_M;
+  const limit = encounterTarget === n.crystal ? COLLECT_EXIT_M : COLLECT_M;
   if (n.distanceM <= limit) {
     if (encounterTarget !== n.crystal) navigator.vibrate?.(200);
     setEncounter(n.crystal);
-    infoEl.textContent = `Kristalli on lähellä! Nosta puhelin pystyyn ja napauta kristallia. · ${score}/${arena.crystals.length}`;
+    infoEl.textContent = `Kristalli on lähellä! · ${score}/${arena.crystals.length}`;
     return;
   }
   setEncounter(null);
@@ -78,31 +78,19 @@ function checkEncounter(): void {
 
 function setEncounter(c: Crystal | null): void {
   encounterTarget = c;
-  btnEncounter.hidden = !c;
+  btnCollect.hidden = !c;
 }
 
-async function startEncounter(): Promise<void> {
-  const target = encounterTarget;
-  if (!target || !arena || inEncounter) return;
-  inEncounter = true;
-  btnEncounter.disabled = true;
-  try {
-    if (await runEncounter(arMode)) {
-      target.collected = true;
-      score++;
-      setEncounter(null);
-    }
-  } catch (e) {
-    statusEl.textContent = `AR-virhe: ${(e as Error).message}`;
-  } finally {
-    inEncounter = false;
-    btnEncounter.disabled = false;
-    checkEncounter();
-    draw();
-  }
-}
-
-btnEncounter.addEventListener('click', () => void startEncounter());
+btnCollect.addEventListener('click', () => {
+  const c = encounterTarget;
+  if (!c || c.collected) return;
+  c.collected = true;
+  score++;
+  navigator.vibrate?.([60, 40, 160]);
+  setEncounter(null);
+  checkEncounter();
+  draw();
+});
 
 /** Automaattinen kameranäkymä sallitaan vasta, kun puhelin on käynyt vaakatasossa. */
 let autoFinderArmed = true;
@@ -111,12 +99,12 @@ async function openFinder(): Promise<void> {
   if (!arena || inEncounter) return;
   inEncounter = true;
   autoFinderArmed = false;
-  let result: 'closed' | 'encounter' | 'flat' = 'closed';
+  let result: 'closed' | 'flat' = 'closed';
   try {
     result = await runFinderView({
       getPos: () => pos,
       getTargets: () => arena?.crystals ?? [],
-      encounterM: ENCOUNTER_EXIT_M,
+      encounterM: COLLECT_EXIT_M,
       closeWhenFlat: true,
       onCollect: (id) => {
         const c = arena?.crystals.find((x) => x.id === id);
@@ -134,7 +122,6 @@ async function openFinder(): Promise<void> {
     checkEncounter();
     draw();
   }
-  if (result === 'encounter') void startEncounter();
 }
 
 btnFinder.addEventListener('click', () => void openFinder());
@@ -175,7 +162,7 @@ btnArena.addEventListener('click', () => {
   score = 0;
   setEncounter(null);
   btnFinder.hidden = false;
-  preloadAr(arMode);
+  preloadAr();
   checkEncounter();
   draw();
 });
@@ -214,6 +201,14 @@ function draw(): void {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!pos) return;
   const center = arena?.center ?? pos;
+  // Karttatausta (OpenStreetMap), tummennettuna pelin tyyliin.
+  tiles.draw(ctx, center, scale, cx, cy);
+  ctx.fillStyle = 'rgba(18,16,28,0.45)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.font = `${10 * devicePixelRatio}px system-ui`;
+  ctx.textAlign = 'right';
+  ctx.fillText('© OpenStreetMap', canvas.width - 6 * devicePixelRatio, canvas.height - 6 * devicePixelRatio);
   const P = (p: LatLon) => {
     const l = toLocal(center, p);
     return [cx + l.x * scale, cy - l.y * scale] as const;

@@ -13,7 +13,7 @@ export interface FinderTarget {
 export interface FinderOptions {
   getPos: () => LatLon | null;
   getTargets: () => FinderTarget[];
-  /** Etäisyys, jolla kristallin voi kerätä napauttamalla (ja AR-nappi tulee näkyviin). */
+  /** Etäisyys, jolla kristallin voi kerätä (nappi tai napautus). */
   encounterM: number;
   /** Kutsutaan, kun pelaaja keräsi kristallin napauttamalla. */
   onCollect?: (id: number) => void;
@@ -21,7 +21,7 @@ export interface FinderOptions {
   closeWhenFlat?: boolean;
 }
 
-export type FinderResult = 'closed' | 'encounter' | 'flat';
+export type FinderResult = 'closed' | 'flat';
 
 /** Kuinka kauan puhelimen pitää olla vaakatasossa ennen paluuta tutkaan. */
 const FLAT_HOLD_MS = 600;
@@ -41,7 +41,7 @@ interface Beacon {
 /**
  * Etsintänäkymä: kamerakuvaan piirretään pellon kaikki kristallit valopylväinä
  * oikeisiin kompassisuuntiin. Kauempana olevia suurennetaan, jotta ne erottuvat.
- * Palauttaa 'encounter', jos pelaaja painoi lähikohtaamisen nappia.
+ * Palauttaa 'flat', jos näkymä suljettiin laskemalla puhelin vaakatasoon.
  */
 export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
   const view = new CameraView({ wantAbsolute: true, far: 600 });
@@ -51,11 +51,11 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
   const labels = document.createElement('div');
   labels.className = 'finder-labels';
   overlay.root.prepend(labels);
-  const encounterBtn = document.createElement('button');
-  encounterBtn.className = 'encounter ar-encounter';
-  encounterBtn.textContent = '✦ Tarkka AR (kristalli maahan)';
-  encounterBtn.hidden = true;
-  overlay.root.insertBefore(encounterBtn, overlay.closeBtn);
+  const collectBtn = document.createElement('button');
+  collectBtn.className = 'encounter ar-encounter';
+  collectBtn.textContent = '✦ Kerää kristalli';
+  collectBtn.hidden = true;
+  overlay.root.insertBefore(collectBtn, overlay.closeBtn);
   overlay.closeBtn.textContent = 'Takaisin tutkaan';
   const sensorEl = document.createElement('div');
   sensorEl.className = 'finder-sensor';
@@ -117,12 +117,33 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
     const end = (r: FinderResult) => {
       if (done) return;
       done = true;
+      window.removeEventListener('deviceorientation', onTilt);
       view.dispose();
       overlay.remove();
       resolve(r);
     };
     overlay.closeBtn.addEventListener('click', () => end('closed'));
-    encounterBtn.addEventListener('click', () => end('encounter'));
+
+    const collect = (b: Beacon) => {
+      b.crystal.burst();
+      navigator.vibrate?.([60, 40, 160]);
+      overlay.say('Kristalli kerätty!');
+    };
+    collectBtn.addEventListener('click', () => {
+      let best: Beacon | null = null;
+      for (const b of beacons.values()) {
+        if (!b.group.visible || b.crystal.collecting || b.distance > opts.encounterM) continue;
+        if (!best || b.distance < best.distance) best = b;
+      }
+      if (best) collect(best);
+    });
+
+    // Vaakataso tunnistetaan myös suoraan asentoanturin kallistuksesta (varmistus).
+    let rawFlat = false;
+    const onTilt = (e: DeviceOrientationEvent) => {
+      if (e.beta !== null) rawFlat = Math.abs(e.beta) < 30 && Math.abs(e.gamma ?? 0) < 30;
+    };
+    window.addEventListener('deviceorientation', onTilt);
 
     // Lähellä olevan kristallin voi kerätä napauttamalla sitä suoraan.
     const raycaster = new THREE.Raycaster();
@@ -133,9 +154,7 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       for (const b of beacons.values()) {
         if (!b.group.visible || b.distance > opts.encounterM || b.crystal.collecting) continue;
         if (raycaster.intersectObject(b.crystal.hitTarget, false).length) {
-          b.crystal.burst();
-          navigator.vibrate?.([60, 40, 160]);
-          overlay.say('Kristalli kerätty!');
+          collect(b);
           return;
         }
       }
@@ -195,10 +214,10 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
         }
       }
 
-      encounterBtn.hidden = !nearest || nearest.d > opts.encounterM;
+      collectBtn.hidden = !nearest || nearest.d > opts.encounterM;
       if (!pos) overlay.say('Odotetaan sijaintia…');
       else if (!nearest) overlay.say('Kaikki kristallit kerätty!');
-      else if (!encounterBtn.hidden) overlay.say('Kristalli on lähellä! Napauta sitä.');
+      else if (!collectBtn.hidden) overlay.say('Kristalli on lähellä!');
       else {
         const rel = ((nearest.b - heading + 540) % 360) - 180;
         const side = Math.abs(rel) < 25 ? 'edessä' : rel < 0 ? '← vasemmalla' : 'oikealla →';
@@ -210,9 +229,9 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       view.renderer.render(view.scene, view.camera);
 
       // Puhelin vaakatasossa (kamera osoittaa maahan) → takaisin tutkaan.
-      if (opts.closeWhenFlat && view.hasOrientation) {
+      if (opts.closeWhenFlat) {
         down.set(0, 0, -1).applyQuaternion(view.camera.quaternion);
-        if (down.y < -0.8) {
+        if ((view.hasOrientation && down.y < -0.8) || rawFlat) {
           flatSince ||= now;
           if (now - flatSince > FLAT_HOLD_MS) end('flat');
         } else flatSince = 0;

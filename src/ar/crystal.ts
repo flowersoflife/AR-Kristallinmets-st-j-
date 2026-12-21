@@ -98,14 +98,3 @@ export class CrystalObject {
     return k >= 1;
   }
 }
-
-/** Maahan piirrettävä kohdistusrengas WebXR-tilaan. */
-export function makeReticle(): THREE.Mesh {
-  const m = new THREE.Mesh(
-    new THREE.RingGeometry(0.15, 0.2, 32).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.8 }),
-  );
-  m.matrixAutoUpdate = false;
-  m.visible = false;
-  return m;
-}
