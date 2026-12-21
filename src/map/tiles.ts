@@ -24,6 +24,8 @@ export class TileLayer {
     pxPerMeter: number,
     cx: number,
     cy: number,
+    /** Piirrettävän alueen säde pikseleinä keskipisteestä (kierretylle kartalle). */
+    radiusPx?: number,
   ): void {
     const cosLat = Math.cos((center.lat * Math.PI) / 180);
     const wantMpp = 1 / pxPerMeter;
@@ -35,10 +37,14 @@ export class TileLayer {
     const latR = (center.lat * Math.PI) / 180;
     const wy = ((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n;
     const { width, height } = ctx.canvas;
-    const x0 = Math.floor(wx - cx / size);
-    const x1 = Math.floor(wx + (width - cx) / size);
-    const y0 = Math.floor(wy - cy / size);
-    const y1 = Math.floor(wy + (height - cy) / size);
+    const left = radiusPx ?? cx;
+    const right = radiusPx ?? width - cx;
+    const top = radiusPx ?? cy;
+    const bottom = radiusPx ?? height - cy;
+    const x0 = Math.floor(wx - left / size);
+    const x1 = Math.floor(wx + right / size);
+    const y0 = Math.floor(wy - top / size);
+    const y1 = Math.floor(wy + bottom / size);
     for (let ty = y0; ty <= y1; ty++) {
       if (ty < 0 || ty >= n) continue;
       for (let tx = x0; tx <= x1; tx++) {

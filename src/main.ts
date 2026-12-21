@@ -56,10 +56,19 @@ function startSource(): void {
 function onFix(fix: PositionFix): void {
   raw = fix;
   pos = kalman.update(fix, fix.accuracy, fix.t);
-  statusEl.textContent = `${source.name} · tarkkuus ±${fix.accuracy.toFixed(0)} m`;
+  updateStatus();
   btnArena.disabled = false;
   checkEncounter();
   draw();
+}
+
+declare const __BUILD__: string;
+
+function updateStatus(): void {
+  const acc = raw ? ` · tarkkuus ±${raw.accuracy.toFixed(0)} m` : '';
+  const dir =
+    facing === null ? ' · suunta: ei anturia' : ` · suunta ${facing.toFixed(0)}° (${orientation.sensorName})`;
+  statusEl.textContent = `${source.name}${acc}${dir} · v${__BUILD__}`;
 }
 
 function checkEncounter(): void {
@@ -187,8 +196,12 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!(source instanceof SimulatedGps) || !pos) return;
   const rect = canvas.getBoundingClientRect();
   const { scale, cx, cy } = view();
-  const x = ((e.clientX - rect.left) * devicePixelRatio - cx) / scale;
-  const y = -((e.clientY - rect.top) * devicePixelRatio - cy) / scale;
+  const sx = (e.clientX - rect.left) * devicePixelRatio - cx;
+  const sy = (e.clientY - rect.top) * devicePixelRatio - cy;
+  // Kumotaan kartan kierto.
+  const r = facing === null ? 0 : (facing * Math.PI) / 180;
+  const x = (sx * Math.cos(r) - sy * Math.sin(r)) / scale;
+  const y = -(sx * Math.sin(r) + sy * Math.cos(r)) / scale;
   const center = arena?.center ?? pos;
   source.walkTo(fromLocal(center, { x, y }));
 });
@@ -211,14 +224,19 @@ function draw(): void {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!pos) return;
   const center = arena?.center ?? pos;
-  // Karttatausta (OpenStreetMap), tummennettuna pelin tyyliin.
-  tiles.draw(ctx, center, scale, cx, cy);
+  // Kartta kääntyy kompassin tapaan: katsesuunta osoittaa aina ylöspäin.
+  const rot = facing === null ? 0 : (-facing * Math.PI) / 180;
+  mapRot = rot;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.translate(-cx, -cy);
+  // Karttatausta (OpenStreetMap), tummennettuna pelin tyyliin. Piirretään kääntövaraa varten
+  // isommalle alueelle kuin canvas.
+  tiles.draw(ctx, center, scale, cx, cy, Math.hypot(canvas.width, canvas.height) / 2);
   ctx.fillStyle = 'rgba(18,16,28,0.45)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.font = `${10 * devicePixelRatio}px system-ui`;
-  ctx.textAlign = 'right';
-  ctx.fillText('© OpenStreetMap', canvas.width - 6 * devicePixelRatio, canvas.height - 6 * devicePixelRatio);
+  const big = Math.hypot(canvas.width, canvas.height);
+  ctx.fillRect(cx - big, cy - big, big * 2, big * 2);
   const P = (p: LatLon) => {
     const l = toLocal(center, p);
     return [cx + l.x * scale, cy - l.y * scale] as const;
@@ -261,16 +279,55 @@ function draw(): void {
   ctx.beginPath();
   ctx.arc(px, py, 8 * devicePixelRatio, 0, Math.PI * 2);
   ctx.fill();
-}
+  ctx.restore();
 
-function diamond(x: number, y: number, r: number): void {
+  const dpr = devicePixelRatio;
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.font = `${10 * dpr}px system-ui`;
+  ctx.textAlign = 'right';
+  ctx.fillText('© OpenStreetMap', canvas.width - 6 * dpr, canvas.height - 6 * dpr);
+  // Pohjoisnuoli oikeassa yläkulmassa.
+  const nx = canvas.width - 28 * dpr;
+  const ny = 28 * dpr;
+  ctx.save();
+  ctx.translate(nx, ny);
+  ctx.fillStyle = 'rgba(18,16,28,0.7)';
   ctx.beginPath();
-  ctx.moveTo(x, y - r * 1.4);
-  ctx.lineTo(x + r, y);
-  ctx.lineTo(x, y + r * 1.4);
-  ctx.lineTo(x - r, y);
+  ctx.arc(0, 0, 20 * dpr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(rot);
+  ctx.fillStyle = '#ff5c5c';
+  ctx.beginPath();
+  ctx.moveTo(0, -15 * dpr);
+  ctx.lineTo(6 * dpr, 2 * dpr);
+  ctx.lineTo(-6 * dpr, 2 * dpr);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${10 * dpr}px system-ui`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  // P-kirjain nuolen vastakkaiselle puolelle, aina pystyssä.
+  ctx.fillText('P', nx - Math.sin(rot) * 9 * dpr, ny + Math.cos(rot) * 9 * dpr);
+  ctx.textBaseline = 'alphabetic';
+}
+
+/** Kartan nykyinen kierto; kuvakkeet piirretään pystyyn kierrosta huolimatta. */
+let mapRot = 0;
+
+function diamond(x: number, y: number, r: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-mapRot);
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 1.4);
+  ctx.lineTo(r, 0);
+  ctx.lineTo(0, r * 1.4);
+  ctx.lineTo(-r, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 // Tutkan oma ruutusilmukka: päivittää katsesuunnan, kun kameranäkymä ei ole auki.
@@ -284,6 +341,7 @@ function radarLoop(now: number): void {
     if (facing === null || Math.abs(((f - facing + 540) % 360) - 180) > 0.5) {
       facing = f;
       draw();
+      updateStatus();
     }
   }
   requestAnimationFrame(radarLoop);
