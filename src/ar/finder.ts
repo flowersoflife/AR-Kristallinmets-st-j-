@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type LatLon, bearingDeg, distanceM, toLocal } from '../core/geo';
+import type { OrientationTracker } from '../sensors/orientation';
 import { CameraView } from './cameraView';
 import { CrystalObject } from './crystal';
 import { Overlay } from './overlay';
@@ -19,6 +20,8 @@ export interface FinderOptions {
   onCollect?: (id: number) => void;
   /** Suljetaanko näkymä, kun puhelin lasketaan vaakatasoon. */
   closeWhenFlat?: boolean;
+  /** Yhteinen asentoseuraaja (sama kuin tutkalla). */
+  orientation: OrientationTracker;
 }
 
 export type FinderResult = 'closed' | 'flat';
@@ -44,10 +47,11 @@ interface Beacon {
  * Palauttaa 'flat', jos näkymä suljettiin laskemalla puhelin vaakatasoon.
  */
 export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
-  const view = new CameraView({ wantAbsolute: true, far: 600 });
+  const view = new CameraView(opts.orientation, { far: 600 });
   await view.start();
   const overlay = new Overlay(document.body);
-  overlay.root.classList.add('finder');
+  overlay.root.classList.add('finder', 'fade');
+  requestAnimationFrame(() => overlay.root.classList.add('shown'));
   const labels = document.createElement('div');
   labels.className = 'finder-labels';
   overlay.root.prepend(labels);
@@ -118,9 +122,11 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       if (done) return;
       done = true;
       window.removeEventListener('deviceorientation', onTilt);
-      view.dispose();
-      overlay.remove();
-      resolve(r);
+      overlay.root.classList.remove('shown');
+      void view.dispose().then(() => {
+        overlay.remove();
+        resolve(r);
+      });
     };
     overlay.closeBtn.addEventListener('click', () => end('closed'));
 

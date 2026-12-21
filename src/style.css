@@ -32,3 +32,8 @@ button.finder-btn { flex: none; margin: 0 14px 10px; width: calc(100% - 28px); b
 .ar-overlay.finder { justify-content: flex-end; }
 .ar-overlay.finder .ar-msg { margin-bottom: auto; }
 .ar-overlay.finder .ar-encounter { margin: 0 0 10px; }
+/* Häivytys näkymien välillä */
+.fade { opacity: 0; transition: opacity .35s ease; }
+.fade.shown { opacity: 1; }
+#app { transition: opacity .35s ease; }
+#app.dimmed { opacity: 0; }

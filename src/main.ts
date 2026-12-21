@@ -6,6 +6,7 @@ import { PositionKalman } from './location/kalman';
 import { SimulatedGps } from './location/simulator';
 import { BrowserGps, type LocationSource, type PositionFix } from './location/source';
 import { TileLayer } from './map/tiles';
+import { OrientationTracker } from './sensors/orientation';
 
 /** Etäisyys, jolla kristallin voi kerätä. */
 const COLLECT_M = 10;
@@ -15,6 +16,7 @@ const COLLECT_EXIT_M = 14;
 const SIM_ORIGIN: LatLon = { lat: 60.4045, lon: 25.1053 };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const appEl = $('app');
 const statusEl = $('status');
 const infoEl = $('info');
 const canvas = $<HTMLCanvasElement>('radar');
@@ -35,6 +37,10 @@ let score = 0;
 let encounterTarget: Crystal | null = null;
 let inEncounter = false;
 const tiles = new TileLayer(() => draw());
+/** Yhteinen asentoseuraaja tutkalle ja kameranäkymälle. */
+const orientation = new OrientationTracker(true);
+void orientation.start();
+let facing: number | null = null;
 
 function startSource(): void {
   source?.stop();
@@ -99,6 +105,7 @@ async function openFinder(): Promise<void> {
   if (!arena || inEncounter) return;
   inEncounter = true;
   autoFinderArmed = false;
+  appEl.classList.add('dimmed');
   let result: 'closed' | 'flat' = 'closed';
   try {
     result = await runFinderView({
@@ -106,6 +113,7 @@ async function openFinder(): Promise<void> {
       getTargets: () => arena?.crystals ?? [],
       encounterM: COLLECT_EXIT_M,
       closeWhenFlat: true,
+      orientation,
       onCollect: (id) => {
         const c = arena?.crystals.find((x) => x.id === id);
         if (c && !c.collected) {
@@ -118,6 +126,7 @@ async function openFinder(): Promise<void> {
     statusEl.textContent = `Kameravirhe: ${(e as Error).message}`;
   } finally {
     inEncounter = false;
+    appEl.classList.remove('dimmed');
     if (result === 'flat') autoFinderArmed = true;
     checkEncounter();
     draw();
@@ -158,6 +167,7 @@ btnArena.addEventListener('click', () => {
   if (!pos) return;
   const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
   void DOE.requestPermission?.().catch(() => {});
+  void orientation.start();
   arena = new Arena(pos, { ...DEFAULT_ARENA, seed: Date.now() & 0xffff });
   score = 0;
   setEncounter(null);
@@ -233,6 +243,20 @@ function draw(): void {
     ctx.fill();
   }
   const [px, py] = P(pos);
+  if (facing !== null) {
+    // Katsesuunta: 60° levyinen keila, joka kääntyy puhelimen mukana.
+    const a = ((facing - 90) * Math.PI) / 180;
+    const r = 70 * devicePixelRatio;
+    const grad = ctx.createRadialGradient(px, py, 0, px, py, r);
+    grad.addColorStop(0, 'rgba(255,211,77,0.65)');
+    grad.addColorStop(1, 'rgba(255,211,77,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.arc(px, py, r, a - Math.PI / 6, a + Math.PI / 6);
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.fillStyle = '#ffd34d';
   ctx.beginPath();
   ctx.arc(px, py, 8 * devicePixelRatio, 0, Math.PI * 2);
@@ -248,6 +272,23 @@ function diamond(x: number, y: number, r: number): void {
   ctx.closePath();
   ctx.fill();
 }
+
+// Tutkan oma ruutusilmukka: päivittää katsesuunnan, kun kameranäkymä ei ole auki.
+let lastFrame = performance.now();
+function radarLoop(now: number): void {
+  const dt = Math.min((now - lastFrame) / 1000, 0.1);
+  lastFrame = now;
+  if (!inEncounter && orientation.hasOrientation) {
+    orientation.update(dt, 0.35, 2);
+    const f = orientation.facingDeg();
+    if (facing === null || Math.abs(((f - facing + 540) % 360) - 180) > 0.5) {
+      facing = f;
+      draw();
+    }
+  }
+  requestAnimationFrame(radarLoop);
+}
+requestAnimationFrame(radarLoop);
 
 window.addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas);
