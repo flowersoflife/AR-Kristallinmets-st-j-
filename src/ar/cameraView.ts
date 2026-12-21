@@ -71,7 +71,7 @@ export class CameraView {
 
   /** Mikä suunta-anturi on käytössä (näytetään vianetsintää varten). */
   sensorName = 'ei anturia';
-  private sensor: OrientationSensorLike | null = null;
+  private sensors: OrientationSensorLike[] = [];
   private readonly enuToThree = new THREE.Quaternion().setFromAxisAngle(
     new THREE.Vector3(1, 0, 0),
     -Math.PI / 2,
@@ -79,64 +79,82 @@ export class CameraView {
   private readonly sq = new THREE.Quaternion();
 
   /**
-   * Generic Sensor API: AbsoluteOrientationSensor yhdistää gyroskoopin, kiihtyvyysanturin ja
-   * magnetometrin, joten suunta on paljon vakaampi kuin deviceorientation-tapahtumissa.
-   * Laitteen koordinaatisto (referenceFrame 'screen') vastaa three.js-kameran koordinaatistoa,
-   * ja maailman ENU-koordinaatisto (itä, pohjoinen, ylös) käännetään three.js:n Y-ylös-muotoon.
+   * Generic Sensor API. Kääntyminen luetaan RelativeOrientationSensorista (gyro + kiihtyvyys),
+   * joka on tasainen eikä hypi. Kompassi (AbsoluteOrientationSensor) saa vain hitaasti korjata
+   * pohjoissuuntaa (komplementaarisuodatin, aikavakio YAW_TAU_S), joten magnetometrin äkilliset
+   * 20° korjaukset eivät näy. Laitteen koordinaatisto (referenceFrame 'screen') vastaa
+   * three.js-kameran koordinaatistoa, ja ENU (itä, pohjoinen, ylös) käännetään Y-ylös-muotoon.
    */
   private async tryFusedSensor(): Promise<boolean> {
-    const w = window as unknown as Record<string, unknown>;
-    const name = this.wantAbsolute ? 'AbsoluteOrientationSensor' : 'RelativeOrientationSensor';
-    const Ctor = w[name] as (new (o: object) => OrientationSensorLike) | undefined;
-    if (!Ctor) return false;
-    try {
-      const needed = this.wantAbsolute
-        ? ['accelerometer', 'gyroscope', 'magnetometer']
-        : ['accelerometer', 'gyroscope'];
-      const states = await Promise.all(
-        needed.map((n) =>
-          navigator.permissions
-            .query({ name: n as PermissionName })
-            .then((r) => r.state)
-            .catch(() => 'granted'),
-        ),
-      );
-      if (states.includes('denied')) return false;
-      const sensor = new Ctor({ frequency: 60, referenceFrame: 'screen' });
-      const ok = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), 1500);
-        sensor.addEventListener('reading', () => {
-          clearTimeout(timer);
-          resolve(true);
-        }, { once: true });
-        sensor.addEventListener('error', () => {
-          clearTimeout(timer);
-          resolve(false);
-        }, { once: true });
-        sensor.start();
-      });
-      if (!ok) {
-        sensor.stop();
-        return false;
-      }
-      sensor.addEventListener('reading', () => {
-        const q = sensor.quaternion;
-        if (!q) return;
-        this.target.copy(this.enuToThree).multiply(this.sq.fromArray(q));
+    const rel = await openSensor('RelativeOrientationSensor', ['accelerometer', 'gyroscope']);
+    const abs = this.wantAbsolute
+      ? await openSensor('AbsoluteOrientationSensor', ['accelerometer', 'gyroscope', 'magnetometer'])
+      : null;
+    if (!rel && !abs) return false;
+    this.sensors = [rel, abs].filter((x): x is OrientationSensorLike => !!x);
+
+    if (rel && abs) {
+      const relQ = new THREE.Quaternion();
+      const absQ = new THREE.Quaternion();
+      const yawQ = new THREE.Quaternion();
+      const yAxis = new THREE.Vector3(0, 1, 0);
+      let haveRel = false;
+      let offset = 0; // asteina: kompassisuunta - gyrosuunta
+      let samples = 0;
+      let lastT = performance.now();
+      let lastRelHeading = 0;
+      rel.addEventListener('reading', () => {
+        if (!rel.quaternion) return;
+        relQ.copy(this.enuToThree).multiply(this.sq.fromArray(rel.quaternion));
+        haveRel = true;
+        if (samples === 0) return; // odotetaan ensimmäistä kompassilukemaa
+        yawQ.setFromAxisAngle(yAxis, THREE.MathUtils.degToRad(-offset));
+        this.target.copy(yawQ).multiply(relQ);
         if (!this.hasOrientation) this.camera.quaternion.copy(this.target);
         this.hasOrientation = true;
       });
-      this.sensor = sensor;
-      this.absolute = this.wantAbsolute;
-      this.sensorName = this.wantAbsolute ? 'gyro+kompassi' : 'gyro';
+      abs.addEventListener('reading', () => {
+        if (!abs.quaternion || !haveRel) return;
+        absQ.copy(this.enuToThree).multiply(this.sq.fromArray(abs.quaternion));
+        const hA = headingOf(absQ);
+        const hR = headingOf(relQ);
+        const now = performance.now();
+        const dt = Math.max(0.001, (now - lastT) / 1000);
+        lastT = now;
+        if (hA === null || hR === null) return; // kamera osoittaa suoraan ylös/alas
+        const turnRate = Math.abs(wrap180(hR - lastRelHeading)) / dt;
+        lastRelHeading = hR;
+        const sample = wrap180(hA - hR);
+        if (samples === 0) {
+          offset = sample;
+        } else {
+          // Ei korjata nopeassa käännöksessä, jolloin kompassi on epäluotettavimmillaan.
+          if (turnRate > 45) return;
+          // Ensimmäiset 2 s nopeasti kohdalleen, sen jälkeen hitaasti.
+          const tau = samples < 120 ? 0.4 : YAW_TAU_S;
+          offset = wrap180(offset + wrap180(sample - offset) * (1 - Math.exp(-dt / tau)));
+        }
+        samples++;
+      });
+      this.absolute = true;
+      this.sensorName = 'gyro, kompassi korjaa hitaasti';
       return true;
-    } catch {
-      return false;
     }
+
+    const only = (abs ?? rel)!;
+    only.addEventListener('reading', () => {
+      if (!only.quaternion) return;
+      this.target.copy(this.enuToThree).multiply(this.sq.fromArray(only.quaternion));
+      if (!this.hasOrientation) this.camera.quaternion.copy(this.target);
+      this.hasOrientation = true;
+    });
+    this.absolute = !!abs;
+    this.sensorName = abs ? 'gyro+kompassi' : 'gyro';
+    return true;
   }
 
   dispose(): void {
-    this.sensor?.stop();
+    this.sensors.forEach((x) => x.stop());
     window.removeEventListener('deviceorientationabsolute', this.onOrient as EventListener);
     window.removeEventListener('deviceorientation', this.onOrient);
     window.removeEventListener('resize', this.onResize);
@@ -198,4 +216,49 @@ interface OrientationSensorLike extends EventTarget {
   quaternion: number[] | null;
   start(): void;
   stop(): void;
+}
+
+/** Kompassin hidas korjausaikavakio sekunteina. */
+const YAW_TAU_S = 6;
+
+function wrap180(d: number): number {
+  return ((((d + 180) % 360) + 360) % 360) - 180;
+}
+
+const fwd = new THREE.Vector3();
+/** Kameran katsesuunta asteina, tai null jos kamera osoittaa lähes pystysuoraan. */
+function headingOf(q: THREE.Quaternion): number | null {
+  fwd.set(0, 0, -1).applyQuaternion(q);
+  if (Math.abs(fwd.y) > 0.9) return null;
+  return THREE.MathUtils.radToDeg(Math.atan2(fwd.x, -fwd.z));
+}
+
+/** Käynnistää Generic Sensor API -anturin; palauttaa null, jos se ei anna lukemia. */
+async function openSensor(name: string, permissions: string[]): Promise<OrientationSensorLike | null> {
+  const Ctor = (window as unknown as Record<string, unknown>)[name] as
+    | (new (o: object) => OrientationSensorLike)
+    | undefined;
+  if (!Ctor) return null;
+  try {
+    const states = await Promise.all(
+      permissions.map((n) =>
+        navigator.permissions
+          .query({ name: n as PermissionName })
+          .then((r) => r.state)
+          .catch(() => 'granted'),
+      ),
+    );
+    if (states.includes('denied')) return null;
+    const sensor = new Ctor({ frequency: 60, referenceFrame: 'screen' });
+    const ok = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), 1500);
+      sensor.addEventListener('reading', () => (clearTimeout(timer), resolve(true)), { once: true });
+      sensor.addEventListener('error', () => (clearTimeout(timer), resolve(false)), { once: true });
+      sensor.start();
+    });
+    if (!ok) sensor.stop();
+    return ok ? sensor : null;
+  } catch {
+    return null;
+  }
 }
