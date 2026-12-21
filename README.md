@@ -2,7 +2,7 @@
 
 Kännykällä pellolla pelattava fantasiapeli, jossa sijainti (GPS) ja AR yhdistyvät. Selainpeli (PWA): ei asennusta, avataan linkistä.
 
-Pelaaja luo ympärilleen noin 150 metrin pelialueen, ja pellolle syntyy taikakristalleja. Kristallien luo kävellään kartan avulla, ja alle 8 metrin päässä kristalli kohdataan AR:ssä ja kerätään.
+Pelaaja luo ympärilleen noin 150 metrin pelialueen, ja pellolle syntyy taikakristalleja. Puhelin vaakatasossa näyttää tutkan; pystyyn nostettuna aukeaa kameranäkymä, jossa kristallit näkyvät valopylväinä oikeissa suunnissa. Lähellä (alle ~12 m) kristallin kerää napauttamalla sitä.
 
 ## Vaihesuunnitelma
 

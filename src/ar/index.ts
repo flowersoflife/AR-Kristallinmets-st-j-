@@ -26,7 +26,7 @@ export async function runEncounter(mode: ArMode): Promise<boolean> {
 
 export async function runFinderView(
   opts: import('./finder').FinderOptions,
-): Promise<'closed' | 'encounter'> {
+): Promise<import('./finder').FinderResult> {
   const { runFinder } = await import('./finder');
   return runFinder(opts);
 }

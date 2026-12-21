@@ -68,12 +68,12 @@ function checkEncounter(): void {
   if (n.distanceM <= limit) {
     if (encounterTarget !== n.crystal) navigator.vibrate?.(200);
     setEncounter(n.crystal);
-    infoEl.textContent = `Kristalli on lähellä! Avaa AR ja etsi se. · ${score}/${arena.crystals.length}`;
+    infoEl.textContent = `Kristalli on lähellä! Nosta puhelin pystyyn ja napauta kristallia. · ${score}/${arena.crystals.length}`;
     return;
   }
   setEncounter(null);
   const b = bearingDeg(pos, n.crystal.pos);
-  infoEl.textContent = `Lähin kristalli ${n.distanceM.toFixed(0)} m, suunta ${compass(b)} · ${score}/${arena.crystals.length}`;
+  infoEl.textContent = `Lähin kristalli ${n.distanceM.toFixed(0)} m, suunta ${compass(b)} · ${score}/${arena.crystals.length} · nosta puhelin pystyyn etsiäksesi kameralla`;
 }
 
 function setEncounter(c: Crystal | null): void {
@@ -104,24 +104,62 @@ async function startEncounter(): Promise<void> {
 
 btnEncounter.addEventListener('click', () => void startEncounter());
 
-btnFinder.addEventListener('click', async () => {
+/** Automaattinen kameranäkymä sallitaan vasta, kun puhelin on käynyt vaakatasossa. */
+let autoFinderArmed = true;
+
+async function openFinder(): Promise<void> {
   if (!arena || inEncounter) return;
   inEncounter = true;
-  let result: 'closed' | 'encounter' = 'closed';
+  autoFinderArmed = false;
+  let result: 'closed' | 'encounter' | 'flat' = 'closed';
   try {
     result = await runFinderView({
       getPos: () => pos,
       getTargets: () => arena?.crystals ?? [],
-      encounterM: ENCOUNTER_M,
+      encounterM: ENCOUNTER_EXIT_M,
+      closeWhenFlat: true,
+      onCollect: (id) => {
+        const c = arena?.crystals.find((x) => x.id === id);
+        if (c && !c.collected) {
+          c.collected = true;
+          score++;
+        }
+      },
     });
   } catch (e) {
     statusEl.textContent = `Kameravirhe: ${(e as Error).message}`;
   } finally {
     inEncounter = false;
+    if (result === 'flat') autoFinderArmed = true;
     checkEncounter();
     draw();
   }
   if (result === 'encounter') void startEncounter();
+}
+
+btnFinder.addEventListener('click', () => void openFinder());
+
+// Kallistus: pystyasento avaa kameranäkymän, vaaka-asento palauttaa tutkaan (finder sulkee itse).
+const UPRIGHT_BETA = 60;
+const FLAT_BETA = 30;
+const UPRIGHT_HOLD_MS = 500;
+let uprightSince = 0;
+window.addEventListener('deviceorientation', (e) => {
+  if (e.beta === null) return;
+  const beta = Math.abs(e.beta);
+  if (beta < FLAT_BETA) autoFinderArmed = true;
+  if (beta > UPRIGHT_BETA) uprightSince ||= performance.now();
+  else uprightSince = 0;
+  if (
+    uprightSince &&
+    performance.now() - uprightSince > UPRIGHT_HOLD_MS &&
+    autoFinderArmed &&
+    arena &&
+    !inEncounter
+  ) {
+    uprightSince = 0;
+    void openFinder();
+  }
 });
 
 function compass(deg: number): string {
@@ -131,6 +169,8 @@ function compass(deg: number): string {
 
 btnArena.addEventListener('click', () => {
   if (!pos) return;
+  const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+  void DOE.requestPermission?.().catch(() => {});
   arena = new Arena(pos, { ...DEFAULT_ARENA, seed: Date.now() & 0xffff });
   score = 0;
   setEncounter(null);
