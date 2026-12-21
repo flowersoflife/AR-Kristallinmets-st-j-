@@ -4,6 +4,12 @@ Kännykällä pellolla pelattava fantasiapeli, jossa sijainti (GPS) ja AR yhdist
 
 Pelaaja luo ympärilleen noin 150 metrin pelialueen, ja pellolle syntyy taikakristalleja. Puhelin vaakatasossa näyttää tutkan; pystyyn nostettuna aukeaa kameranäkymä, jossa kristallit näkyvät valopylväinä oikeissa suunnissa. Lähellä (alle ~10 m) tulee näkyviin "Kerää kristalli" -nappi; kameranäkymässä kristallia voi myös napauttaa. Tutkan taustalla on OpenStreetMap-kartta.
 
+## Loitsukaksintaistelu (moninpeli)
+
+Paina **⚔ Kaksintaistelu**, anna velhollesi nimi ja sama pelikoodi kuin kavereilla (tai luo uusi ja jaa linkki `?peli=KOODI`). Sijainnit jaetaan julkisen MQTT-välittäjän kautta (HiveMQ, varalla EMQX), ilman omaa palvelinta. Muut pelaajat näkyvät tutkalla ja kamerassa velhoina. Nosta puhelin pystyyn, tähtää ristikolla velhoon (ristikko muuttuu vihreäksi) ja paina **🔥 Loitsu**. Osuma vie 25 elämää; nollassa kaadut ja palaat 6 s päästä.
+
+Testaus yhdellä koneella: `?sim&simrand&broker=ws://localhost:8888` kahdessa välilehdessä ja paikallinen MQTT-välittäjä (esim. aedes + websocket).
+
 ## Vaihesuunnitelma
 
 1. **Päätökset ja repo** – konsepti A + PWA valittu. Julkaisu GitHub Pagesiin (GPS ja WebXR vaativat HTTPS:n).
@@ -32,4 +38,5 @@ Simulaatiotila: lisää osoitteeseen `?sim`. AR:n varatilan voi pakottaa lisää
 - `src/game` – pelialue ja kristallit
 - `src/ar` – etsintänäkymä: kamerakuva, kristallit valopylväinä kompassisuunnissa (gyro + hitaasti korjaava kompassi)
 - `src/map` – OpenStreetMap-tiilikartta tutkan taustalle
+- `src/duel` – kaksintaistelu: säännöt (`rules.ts`, testattu), MQTT-yhteys (`net.ts`), pelitila (`game.ts`) ja kameranäkymän kerros (`finderDuel.ts`)
 - `tests` – Vitest-testit

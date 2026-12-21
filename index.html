@@ -29,10 +29,27 @@
       </div>
       <div class="buttons" id="main-buttons">
         <button id="btn-arena" disabled>Luo pelialue</button>
+        <button id="btn-duel">⚔ Kaksintaistelu</button>
         <button id="btn-edit" class="secondary">Esteet</button>
         <button id="btn-source" class="secondary">Vaihda</button>
       </div>
     </div>
+    <dialog id="duel-dialog" class="duel-dialog">
+      <h2>⚔ Loitsukaksintaistelu</h2>
+      <label for="duel-name">Velhosi nimi</label>
+      <input id="duel-name" maxlength="16" autocomplete="nickname" />
+      <label for="duel-code">Pelikoodi (sama kaikilla pelaajilla)</label>
+      <input id="duel-code" maxlength="4" autocomplete="off" />
+      <div class="buttons">
+        <button id="duel-new" class="secondary">Uusi koodi</button>
+        <button id="duel-join">Liity</button>
+      </div>
+      <div class="buttons">
+        <button id="duel-leave" class="secondary" hidden>Poistu pelistä</button>
+        <button id="duel-cancel" class="secondary">Sulje</button>
+      </div>
+      <p id="duel-share"></p>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

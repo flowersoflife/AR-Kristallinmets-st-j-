@@ -18,6 +18,8 @@ import { SimulatedGps } from './location/simulator';
 import { BrowserGps, type LocationSource, type PositionFix } from './location/source';
 import { TileLayer } from './map/tiles';
 import { OrientationTracker } from './sensors/orientation';
+import { DuelGame } from './duel/game';
+import { newGameCode } from './duel/rules';
 
 /** Etäisyys, jolla kristallin voi kerätä. */
 const COLLECT_M = 10;
@@ -39,6 +41,10 @@ const btnFinder = $<HTMLButtonElement>('btn-finder');
 const btnEdit = $<HTMLButtonElement>('btn-edit');
 const editBar = $('edit-bar');
 const mainButtons = $('main-buttons');
+const btnDuel = $<HTMLButtonElement>('btn-duel');
+const duelDialog = $<HTMLDialogElement>('duel-dialog');
+const duelName = $<HTMLInputElement>('duel-name');
+const duelCode = $<HTMLInputElement>('duel-code');
 
 const params = new URLSearchParams(location.search);
 let simMode = params.has('sim');
@@ -67,11 +73,19 @@ let pendingTaps: LatLon[] = [];
 /** Muokkausnäkymän säde metreinä (kartta lähempänä, jotta talot erottuvat). */
 const EDIT_RADIUS_M = 45;
 
+/** Simulaation aloituspiste; ?simrand siirtää sitä satunnaisesti (useamman välilehden testaus). */
+function simOrigin(): LatLon {
+  if (!params.has('simrand')) return SIM_ORIGIN;
+  const r = Math.random() * 60 + 20;
+  const a = Math.random() * Math.PI * 2;
+  return fromLocal(SIM_ORIGIN, { x: Math.cos(a) * r, y: Math.sin(a) * r });
+}
+
 function startSource(): void {
   source?.stop();
   kalman.reset();
   source = simMode
-    ? new SimulatedGps(pos ?? SIM_ORIGIN)
+    ? new SimulatedGps(pos ?? simOrigin())
     : new BrowserGps((msg) => (statusEl.textContent = msg));
   btnSource.textContent = simMode ? 'Vaihda: oikea GPS' : 'Vaihda: simulaatio';
   statusEl.textContent = `${source.name}: odotetaan sijaintia…`;
@@ -81,6 +95,7 @@ function startSource(): void {
 function onFix(fix: PositionFix): void {
   raw = fix;
   pos = kalman.update(fix, fix.accuracy, fix.t);
+  duel?.setPosition(pos, fix.accuracy);
   updateStatus();
   btnArena.disabled = false;
   checkEncounter();
@@ -93,7 +108,8 @@ function updateStatus(): void {
   const acc = raw ? ` · tarkkuus ±${raw.accuracy.toFixed(0)} m` : '';
   const dir =
     facing === null ? ' · suunta: ei anturia' : ` · suunta ${facing.toFixed(0)}° (${orientation.sensorName})`;
-  statusEl.textContent = `${source.name}${acc}${dir} · v${__BUILD__}`;
+  const mp = duel?.active ? ` · ⚔ ${duel.code}: ${duel.status}, velhoja ${duel.players.size}` : '';
+  statusEl.textContent = `${source.name}${acc}${dir}${mp} · v${__BUILD__}`;
 }
 
 function checkEncounter(): void {
@@ -136,7 +152,7 @@ btnCollect.addEventListener('click', () => {
 let autoFinderArmed = true;
 
 async function openFinder(): Promise<void> {
-  if (!arena || inEncounter || editTool) return;
+  if ((!arena && !duel?.active) || inEncounter || editTool) return;
   inEncounter = true;
   autoFinderArmed = false;
   appEl.classList.add('dimmed');
@@ -150,6 +166,9 @@ async function openFinder(): Promise<void> {
       orientation,
       obstacles: pos ? obstaclesNear(obstacles, pos) : [],
       calibration,
+      extensions: duel?.active
+        ? [new (await import('./duel/finderDuel')).DuelFinderLayer(duel)]
+        : [],
       onCollect: (id) => {
         const c = arena?.crystals.find((x) => x.id === id);
         if (c && !c.collected) {
@@ -186,7 +205,7 @@ window.addEventListener('deviceorientation', (e) => {
     uprightSince &&
     performance.now() - uprightSince > UPRIGHT_HOLD_MS &&
     autoFinderArmed &&
-    arena &&
+    (arena || duel?.active) &&
     !inEncounter
   ) {
     uprightSince = 0;
@@ -393,6 +412,7 @@ function draw(): void {
       diamond(x, y, 7 * devicePixelRatio);
     }
   }
+  drawDuel(P);
   if (raw) {
     const [rx, ry] = P(raw);
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
@@ -503,11 +523,118 @@ function diamond(x: number, y: number, r: number): void {
   ctx.restore();
 }
 
+// --- Loitsukaksintaistelu (moninpeli) ---
+let duel: DuelGame | null = null;
+const brokerParam = params.get('broker');
+
+function ensureDuel(name: string): DuelGame {
+  if (!duel) {
+    duel = new DuelGame(name, brokerParam ? brokerParam.split(',') : undefined);
+    duel.onChange = () => {
+      updateStatus();
+      if (!inEncounter) draw();
+    };
+    duel.onEvent = (t) => {
+      if (!inEncounter) infoEl.textContent = t;
+    };
+    duel.onHitMe = () => navigator.vibrate?.([120, 60, 120]);
+  }
+  duel.me.name = name;
+  return duel;
+}
+
+function openDuelDialog(): void {
+  duelName.value = localStorage.getItem('duelName') ?? '';
+  duelCode.value = duel?.code || params.get('peli')?.toUpperCase() || '';
+  $('duel-leave').hidden = !duel?.active;
+  updateShare();
+  duelDialog.showModal();
+}
+
+function updateShare(): void {
+  const code = duelCode.value.trim().toUpperCase();
+  $('duel-share').textContent = code
+    ? `Kutsu kaveri: ${location.origin}${location.pathname}?peli=${code}`
+    : 'Keksi tai luo koodi ja kerro se muille pelaajille.';
+}
+
+btnDuel.addEventListener('click', openDuelDialog);
+duelCode.addEventListener('input', updateShare);
+$('duel-new').addEventListener('click', () => {
+  duelCode.value = newGameCode();
+  updateShare();
+});
+$('duel-cancel').addEventListener('click', () => duelDialog.close());
+$('duel-leave').addEventListener('click', () => {
+  duel?.leave();
+  btnDuel.textContent = '⚔ Kaksintaistelu';
+  btnFinder.hidden = !arena;
+  duelDialog.close();
+  updateStatus();
+  draw();
+});
+$('duel-join').addEventListener('click', () => {
+  const name = duelName.value.trim() || 'Velho';
+  const code = duelCode.value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{3,8}$/.test(code)) {
+    duelCode.focus();
+    return;
+  }
+  localStorage.setItem('duelName', name);
+  const g = ensureDuel(name);
+  if (pos) g.setPosition(pos, raw?.accuracy ?? 10);
+  g.join(code);
+  void orientation.start();
+  btnDuel.textContent = `⚔ ${code}`;
+  btnFinder.hidden = false;
+  preloadAr();
+  infoEl.textContent = 'Nosta puhelin pystyyn, tähtää vastustajaan ristikolla ja ammu loitsu!';
+  duelDialog.close();
+  updateStatus();
+});
+if (params.get('peli')) setTimeout(openDuelDialog, 300);
+
+/** Muut pelaajat ja loitsut tutkalle. */
+function drawDuel(P: (p: LatLon) => readonly [number, number]): void {
+  if (!duel?.active) return;
+  const dpr = devicePixelRatio;
+  const now = performance.now();
+  for (const sp of duel.spells) {
+    const k = Math.min(1, (now - sp.start) / sp.durationMs);
+    const [ax, ay] = P(sp.from);
+    const [bx, by] = P(sp.to);
+    ctx.strokeStyle = sp.color;
+    ctx.globalAlpha = 0.6 * (1 - k);
+    ctx.lineWidth = 2 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax + (bx - ax) * k, ay + (by - ay) * k);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  for (const p of duel.players.values()) {
+    const [x, y] = P(p.pos);
+    ctx.fillStyle = p.hp > 0 ? p.color : '#555';
+    ctx.beginPath();
+    ctx.arc(x, y, 9 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-mapRot);
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${11 * dpr}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${p.name} ${p.hp > 0 ? '❤' + p.hp : '💀'}`, 0, -14 * dpr);
+    ctx.restore();
+  }
+}
+
 // Tutkan oma ruutusilmukka: päivittää katsesuunnan, kun kameranäkymä ei ole auki.
 let lastFrame = performance.now();
 function radarLoop(now: number): void {
   const dt = Math.min((now - lastFrame) / 1000, 0.1);
   lastFrame = now;
+  if (!inEncounter && duel?.spells.length) draw();
   if (!inEncounter && orientation.hasOrientation) {
     orientation.update(dt, 0.35, 2);
     const f = orientation.facingDeg();

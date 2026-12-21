@@ -28,6 +28,35 @@ export interface FinderOptions {
   obstacles?: Obstacle[];
   /** Kompassin korjaus asteina; jaettu objekti, jotta kohdistus säilyy näkymästä toiseen. */
   calibration?: { offsetDeg: number };
+  /** Lisäosat (esim. moninpelin avatarit ja loitsut), jotka piirtävät samaan näkymään. */
+  extensions?: FinderExtension[];
+}
+
+/** Mitä lisäosa saa käyttöönsä kameranäkymästä. */
+export interface FinderContext {
+  /** Maailman ryhmä: -Z = pohjoinen, +X = itä, origo = pelaaja. */
+  world: THREE.Group;
+  view: CameraView;
+  overlay: Overlay;
+  /** Kerros etäisyys- ja nimilapuille. */
+  labels: HTMLElement;
+  /** Lisää napin Sulje-napin yläpuolelle. */
+  addButton: (btn: HTMLElement) => void;
+}
+
+export interface FinderFrame {
+  pos: LatLon | null;
+  /** Todellinen tähtäyssuunta asteina (kompassin korjaus huomioitu). */
+  heading: number;
+  dt: number;
+  now: number;
+}
+
+export interface FinderExtension {
+  attach(c: FinderContext): void;
+  /** Palauttaa halutessaan ohjetekstin, joka näytetään ruudun yläreunassa. */
+  update(f: FinderFrame): string | null;
+  detach(): void;
 }
 
 /** Kohdistuksessa hyväksytään nurkka tai puu, joka on enintään näin kaukana tähtäyssuunnasta. */
@@ -118,6 +147,15 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
     sprite.scale.setScalar(6);
     world.add(sprite);
   }
+  const extensions = opts.extensions ?? [];
+  const finderCtx: FinderContext = {
+    world,
+    view,
+    overlay,
+    labels,
+    addButton: (btn) => overlay.root.insertBefore(btn, overlay.closeBtn),
+  };
+  for (const ext of extensions) ext.attach(finderCtx);
   const beacons = new Map<number, Beacon>();
   const beaconFor = (t: FinderTarget): Beacon => {
     let b = beacons.get(t.id);
@@ -151,6 +189,7 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       done = true;
       window.removeEventListener('deviceorientation', onTilt);
       overlay.root.classList.remove('shown');
+      for (const ext of extensions) ext.detach();
       void view.dispose().then(() => {
         overlay.remove();
         occluders?.dispose();
@@ -296,10 +335,15 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
         }
       }
 
+      let extMsg: string | null = null;
+      for (const ext of extensions) extMsg = ext.update({ pos, heading, dt, now }) ?? extMsg;
+      const hasTargets = opts.getTargets().length > 0;
+
       collectBtn.hidden = !nearest || nearest.d > opts.encounterM;
       if (hint && now < hint.until) overlay.say(hint.text);
       else if (!pos) overlay.say('Odotetaan sijaintia…');
-      else if (!nearest) overlay.say('Kaikki kristallit kerätty!');
+      else if (extMsg && (!nearest || collectBtn.hidden)) overlay.say(extMsg);
+      else if (!nearest) overlay.say(hasTargets ? 'Kaikki kristallit kerätty!' : '');
       else if (!collectBtn.hidden) overlay.say('Kristalli on lähellä!');
       else {
         const rel = ((nearest.b - heading + 540) % 360) - 180;

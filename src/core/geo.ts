@@ -48,3 +48,9 @@ export function fromLocal(origin: LatLon, p: LocalPoint): LatLon {
     lon: origin.lon + p.x / (EARTH_RADIUS_M * Math.cos(origin.lat * DEG)) / DEG,
   };
 }
+
+/** Piste, joka on etäisyyden päässä annetusta suunnasta (lyhyille matkoille). */
+export function destination(from: LatLon, headingDeg: number, distance: number): LatLon {
+  const r = headingDeg * DEG;
+  return fromLocal(from, { x: Math.sin(r) * distance, y: Math.cos(r) * distance });
+}

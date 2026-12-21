@@ -49,3 +49,24 @@ button.finder-btn { flex: none; margin: 0 14px 10px; width: calc(100% - 28px); b
 .fade.shown { opacity: 1; }
 #app { transition: opacity .35s ease; }
 #app.dimmed { opacity: 0; }
+/* Kaksintaistelu */
+.duel-crosshair { position: fixed; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid rgba(255,140,60,.9); border-radius: 50%; pointer-events: none; box-shadow: 0 0 10px rgba(255,120,40,.6); }
+.duel-crosshair::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #ff8c3c; border-radius: 50%; }
+.duel-crosshair.dead { opacity: .3; }
+.duel-hud { position: fixed; top: calc(env(safe-area-inset-top) + 64px); left: 0; right: 0; text-align: center; font-weight: 600; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.duel-flash { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle, rgba(255,0,0,0) 40%, rgba(255,0,0,.55)); opacity: 0; }
+.duel-flash.on { animation: hitflash .6s ease-out; }
+@keyframes hitflash { from { opacity: 1; } to { opacity: 0; } }
+.ar-overlay .duel-cast { flex: none; pointer-events: auto; align-self: center; width: 80%; margin: 0 0 10px; font-size: 1.2rem; font-weight: 700; background: linear-gradient(90deg, #ff5e3a var(--cd, 100%), #5a3a3a var(--cd, 100%)); }
+.duel-label span { display: block; }
+.duel-hpbar { height: 4px; background: rgba(255,255,255,.2); border-radius: 2px; margin-top: 3px; overflow: hidden; }
+.duel-hpbar > div { height: 100%; }
+dialog.duel-dialog { background: #1d1a2e; color: #eee; border: 1px solid #7b5cff; border-radius: 14px; padding: 18px; width: min(90vw, 360px); }
+dialog.duel-dialog::backdrop { background: rgba(0,0,0,.6); }
+.duel-dialog label { display: block; margin: 10px 0 4px; font-size: .9rem; opacity: .8; }
+.duel-dialog input { width: 100%; padding: 12px; font-size: 1.1rem; border-radius: 8px; border: 1px solid #444; background: #12101c; color: #fff; text-transform: none; }
+.duel-dialog input#duel-code { text-transform: uppercase; letter-spacing: .2em; }
+.duel-dialog .buttons { padding: 14px 0 0; }
+.duel-dialog p { font-size: .85rem; opacity: .75; margin: 10px 0 0; }
+.duel-crosshair.locked { border-color: #7bff8a; box-shadow: 0 0 14px rgba(123,255,138,.8); }
+.duel-crosshair.locked::after { background: #7bff8a; }
