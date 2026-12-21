@@ -32,6 +32,18 @@ button.finder-btn { flex: none; margin: 0 14px 10px; width: calc(100% - 28px); b
 .ar-overlay.finder { justify-content: flex-end; }
 .ar-overlay.finder .ar-msg { margin-bottom: auto; }
 .ar-overlay.finder .ar-encounter { margin: 0 0 10px; }
+/* Esteiden muokkaus ja kohdistus */
+.buttons[hidden] { display: none; }
+.edit-bar { flex-wrap: wrap; }
+.edit-bar button { flex: 1 1 22%; padding: 10px 4px; font-size: .9rem; }
+.edit-bar button.active { outline: 2px solid #5ef2ff; }
+.ar-overlay .ar-align { pointer-events: auto; flex: none; align-self: center; width: 60%; margin-bottom: 8px; background: rgba(31,111,122,.9); }
+.ar-crosshair { position: fixed; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; pointer-events: none; }
+.ar-crosshair::before, .ar-crosshair::after { content: ''; position: absolute; background: rgba(255,211,77,.9); }
+.ar-crosshair::before { left: 17px; top: 0; width: 2px; height: 36px; }
+.ar-crosshair::after { top: 17px; left: 0; height: 2px; width: 36px; }
+.ar-crosshair[hidden] { display: none; }
+.finder-label.behind { opacity: .45; }
 /* Häivytys näkymien välillä */
 .fade { opacity: 0; transition: opacity .35s ease; }
 .fade.shown { opacity: 1; }

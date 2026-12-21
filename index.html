@@ -18,8 +18,18 @@
       <div id="info">Seiso pellon laidalla ja paina "Luo pelialue". Nosta sitten puhelin pystyyn, niin kamera aukeaa.</div>
       <button id="btn-collect" class="encounter" hidden>✦ Kerää kristalli</button>
       <button id="btn-finder" class="finder-btn" hidden>📷 Etsi kameralla</button>
-      <div class="buttons">
+      <div id="edit-bar" class="buttons edit-bar" hidden>
+        <button data-tool="house">🏠 Talo</button>
+        <button data-tool="spruce">🌲 Kuusi</button>
+        <button data-tool="birch">🌳 Koivu</button>
+        <button data-act="taller" class="secondary">▲</button>
+        <button data-act="lower" class="secondary">▼</button>
+        <button data-act="undo" class="secondary">↶</button>
+        <button data-act="done">Valmis</button>
+      </div>
+      <div class="buttons" id="main-buttons">
         <button id="btn-arena" disabled>Luo pelialue</button>
+        <button id="btn-edit" class="secondary">Esteet</button>
         <button id="btn-source" class="secondary">Vaihda</button>
       </div>
     </div>

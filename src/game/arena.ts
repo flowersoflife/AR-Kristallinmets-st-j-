@@ -32,8 +32,10 @@ export class Arena {
   constructor(
     readonly center: LatLon,
     readonly opts: ArenaOptions = DEFAULT_ARENA,
+    /** Kohdat, joihin kristalli ei saa syntyä (esim. talon sisälle). */
+    isBlocked?: (p: LatLon) => boolean,
   ) {
-    this.crystals = spawnCrystals(center, opts);
+    this.crystals = spawnCrystals(center, opts, isBlocked);
   }
 
   contains(p: LatLon): boolean {
@@ -52,7 +54,11 @@ export class Arena {
   }
 }
 
-export function spawnCrystals(center: LatLon, o: ArenaOptions): Crystal[] {
+export function spawnCrystals(
+  center: LatLon,
+  o: ArenaOptions,
+  isBlocked?: (p: LatLon) => boolean,
+): Crystal[] {
   const rnd = mulberry32(o.seed);
   const pts: { x: number; y: number }[] = [];
   let tries = 0;
@@ -64,6 +70,7 @@ export function spawnCrystals(center: LatLon, o: ArenaOptions): Crystal[] {
     const p = { x: Math.cos(a) * r, y: Math.sin(a) * r };
     if (Math.hypot(p.x, p.y) < o.minFromStartM) continue;
     if (pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < o.minSpacingM)) continue;
+    if (isBlocked?.(fromLocal(center, p))) continue;
     pts.push(p);
   }
   return pts.map((p, i) => ({ id: i, pos: fromLocal(center, p), collected: false }));

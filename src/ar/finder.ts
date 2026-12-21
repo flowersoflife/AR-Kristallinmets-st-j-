@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { type LatLon, bearingDeg, distanceM, toLocal } from '../core/geo';
 import type { OrientationTracker } from '../sensors/orientation';
 import { CameraView } from './cameraView';
+import { type Obstacle, alignPoints } from '../game/obstacles';
 import { CrystalObject } from './crystal';
+import { Occluders } from './occluders';
 import { Overlay } from './overlay';
 
 export interface FinderTarget {
@@ -22,7 +24,15 @@ export interface FinderOptions {
   closeWhenFlat?: boolean;
   /** Yhteinen asentoseuraaja (sama kuin tutkalla). */
   orientation: OrientationTracker;
+  /** Talot ja puut, joiden taakse kristallit piiloutuvat. */
+  obstacles?: Obstacle[];
+  /** Kompassin korjaus asteina; jaettu objekti, jotta kohdistus säilyy näkymästä toiseen. */
+  calibration?: { offsetDeg: number };
 }
+
+/** Kohdistuksessa hyväksytään nurkka tai puu, joka on enintään näin kaukana tähtäyssuunnasta. */
+const ALIGN_MAX_DEG = 35;
+const UP = new THREE.Vector3(0, 1, 0);
 
 export type FinderResult = 'closed' | 'flat';
 
@@ -61,6 +71,22 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
   collectBtn.hidden = true;
   overlay.root.insertBefore(collectBtn, overlay.closeBtn);
   overlay.closeBtn.textContent = 'Takaisin tutkaan';
+  const obstacles = opts.obstacles ?? [];
+  const cal = opts.calibration ?? { offsetDeg: 0 };
+  // Kaikki maailman kohteet ovat tämän ryhmän alla; ryhmää kääntämällä korjataan kompassin virhe.
+  const world = new THREE.Group();
+  world.rotation.y = THREE.MathUtils.degToRad(cal.offsetDeg);
+  view.scene.add(world);
+  let occluders: Occluders | null = null;
+  const alignBtn = document.createElement('button');
+  alignBtn.className = 'ar-align';
+  alignBtn.textContent = '⌖ Kohdista nurkkaan';
+  alignBtn.hidden = obstacles.length === 0;
+  const crosshair = document.createElement('div');
+  crosshair.className = 'ar-crosshair';
+  crosshair.hidden = alignBtn.hidden;
+  overlay.root.prepend(crosshair);
+  overlay.root.insertBefore(alignBtn, overlay.closeBtn);
   const sensorEl = document.createElement('div');
   sensorEl.className = 'finder-sensor';
   overlay.root.insertBefore(sensorEl, overlay.closeBtn);
@@ -90,7 +116,7 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
     const r = THREE.MathUtils.degToRad(deg);
     sprite.position.set(Math.sin(r) * 60, 1.4, -Math.cos(r) * 60);
     sprite.scale.setScalar(6);
-    view.scene.add(sprite);
+    world.add(sprite);
   }
   const beacons = new Map<number, Beacon>();
   const beaconFor = (t: FinderTarget): Beacon => {
@@ -102,7 +128,7 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       crystal.group.position.y = 1;
       const beam = new THREE.Mesh(beamGeo, beamMat);
       group.add(crystal.group, beam);
-      view.scene.add(group);
+      world.add(group);
       const label = document.createElement('div');
       label.className = 'finder-label';
       labels.append(label);
@@ -114,6 +140,8 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
 
   const v = new THREE.Vector3();
   const tmp = new THREE.Vector3();
+  const camPos = new THREE.Vector3();
+  let hint: { text: string; until: number } | null = null;
   const startT = performance.now();
 
   return new Promise((resolve) => {
@@ -125,6 +153,7 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       overlay.root.classList.remove('shown');
       void view.dispose().then(() => {
         overlay.remove();
+        occluders?.dispose();
         resolve(r);
       });
     };
@@ -135,6 +164,30 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       navigator.vibrate?.([60, 40, 160]);
       overlay.say('Kristalli kerätty!');
     };
+    // Kohdistus: pelaaja tähtää ristikon talon nurkkaan tai puuhun, ja kompassi korjataan sen mukaan.
+    alignBtn.addEventListener('click', () => {
+      const pos = opts.getPos();
+      if (!pos) return;
+      const h = view.headingDeg();
+      let best: { diff: number; b: number } | null = null;
+      for (const p of alignPoints(obstacles)) {
+        if (distanceM(pos, p) < 3) continue;
+        const b = bearingDeg(pos, p);
+        const diff = Math.abs(((b - (h + cal.offsetDeg) + 540) % 360) - 180);
+        if (diff <= ALIGN_MAX_DEG && (!best || diff < best.diff)) best = { diff, b };
+      }
+      if (!best) {
+        hint = { text: 'Tähtäyssuunnassa ei ole merkittyä nurkkaa tai puuta', until: performance.now() + 2500 };
+        return;
+      }
+      cal.offsetDeg = ((best.b - h + 540) % 360) - 180;
+      world.rotation.y = THREE.MathUtils.degToRad(cal.offsetDeg);
+      occluders?.flashOutlines(4);
+      navigator.vibrate?.(40);
+      const sign = cal.offsetDeg >= 0 ? '+' : '';
+      hint = { text: `Kohdistettu (kompassin korjaus ${sign}${cal.offsetDeg.toFixed(0)}°)`, until: performance.now() + 2500 };
+    });
+
     collectBtn.addEventListener('click', () => {
       let best: Beacon | null = null;
       for (const b of beacons.values()) {
@@ -177,7 +230,22 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
       // Rauhallinen näkymä: liukuva keskiarvo ja alle 2° nykäykset ohitetaan.
       view.updateOrientation(dt, view.sensorName.startsWith('gyro') ? 0.35 : 0.6, 2);
       const pos = opts.getPos();
-      const heading = view.headingDeg();
+      const heading = view.headingDeg() + cal.offsetDeg;
+      if (pos && obstacles.length && !occluders) {
+        occluders = new Occluders(pos, obstacles);
+        occluders.flashOutlines(6);
+        world.add(occluders.group);
+      }
+      if (pos && occluders) {
+        // Esteet liukuvat GPS:n mukana samalla tavalla kuin kristallit.
+        const l = toLocal(pos, occluders.origin);
+        tmp.set(l.x, 0, -l.y);
+        if (occluders.group.position.distanceTo(tmp) > 30) occluders.group.position.copy(tmp);
+        else occluders.group.position.lerp(tmp, 1 - Math.exp(-dt * 1.5));
+        world.updateMatrixWorld(true);
+        occluders.update(dt);
+      }
+      view.camera.getWorldPosition(camPos);
       let nearest: { d: number; b: number } | null = null;
 
       for (const t of opts.getTargets()) {
@@ -209,19 +277,28 @@ export async function runFinder(opts: FinderOptions): Promise<FinderResult> {
           continue;
         }
         if (b.crystal.collecting) continue;
+        let behindHouse = false;
+        if (occluders) {
+          // Kristallin paikka maailmassa: ryhmä kääntyy vain pystyakselin ympäri origon kautta.
+          v.copy(b.group.position).setY(s).applyAxisAngle(UP, world.rotation.y);
+          b.crystal.setVisibility(1 - occluders.treeCover(camPos, v));
+          behindHouse = occluders.behindHouse(camPos, v);
+        }
         if (!nearest || d < nearest.d) nearest = { d, b: bearingDeg(pos, t.pos) };
 
-        v.copy(b.group.position).setY(1 + s * 1.2).project(view.camera);
+        v.copy(b.group.position).setY(1 + s * 1.2).applyAxisAngle(UP, world.rotation.y).project(view.camera);
         const onScreen = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
         b.label.hidden = !onScreen;
         if (onScreen) {
           b.label.textContent = `${d.toFixed(0)} m`;
+          b.label.classList.toggle('behind', behindHouse);
           b.label.style.transform = `translate(${((v.x + 1) / 2) * 100}vw, ${((1 - v.y) / 2) * 100}dvh) translate(-50%, -150%)`;
         }
       }
 
       collectBtn.hidden = !nearest || nearest.d > opts.encounterM;
-      if (!pos) overlay.say('Odotetaan sijaintia…');
+      if (hint && now < hint.until) overlay.say(hint.text);
+      else if (!pos) overlay.say('Odotetaan sijaintia…');
       else if (!nearest) overlay.say('Kaikki kristallit kerätty!');
       else if (!collectBtn.hidden) overlay.say('Kristalli on lähellä!');
       else {

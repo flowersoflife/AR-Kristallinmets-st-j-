@@ -2,6 +2,17 @@ import './style.css';
 import { type LatLon, bearingDeg, fromLocal, toLocal } from './core/geo';
 import { preloadAr, runFinderView } from './ar';
 import { Arena, type Crystal, DEFAULT_ARENA } from './game/arena';
+import {
+  type Obstacle,
+  type TreeShape,
+  TREE_DEFAULTS,
+  blocked,
+  hidingSpots,
+  houseFromTaps,
+  loadObstacles,
+  obstaclesNear,
+  saveObstacles,
+} from './game/obstacles';
 import { PositionKalman } from './location/kalman';
 import { SimulatedGps } from './location/simulator';
 import { BrowserGps, type LocationSource, type PositionFix } from './location/source';
@@ -25,6 +36,9 @@ const btnArena = $<HTMLButtonElement>('btn-arena');
 const btnSource = $<HTMLButtonElement>('btn-source');
 const btnCollect = $<HTMLButtonElement>('btn-collect');
 const btnFinder = $<HTMLButtonElement>('btn-finder');
+const btnEdit = $<HTMLButtonElement>('btn-edit');
+const editBar = $('edit-bar');
+const mainButtons = $('main-buttons');
 
 const params = new URLSearchParams(location.search);
 let simMode = params.has('sim');
@@ -41,6 +55,17 @@ const tiles = new TileLayer(() => draw());
 const orientation = new OrientationTracker(true);
 void orientation.start();
 let facing: number | null = null;
+
+// Esteet (talot ja puut), joiden taakse kristallit piiloutuvat kameranäkymässä.
+let obstacles: Obstacle[] = loadObstacles();
+/** Kompassin korjaus, joka säilyy kameranäkymän avausten välillä. */
+const calibration = { offsetDeg: 0 };
+type EditTool = 'house' | TreeShape;
+/** Muokkaustila: null = peli, muuten valittu työkalu (tai 'none' ennen valintaa). */
+let editTool: EditTool | 'none' | null = null;
+let pendingTaps: LatLon[] = [];
+/** Muokkausnäkymän säde metreinä (kartta lähempänä, jotta talot erottuvat). */
+const EDIT_RADIUS_M = 45;
 
 function startSource(): void {
   source?.stop();
@@ -111,7 +136,7 @@ btnCollect.addEventListener('click', () => {
 let autoFinderArmed = true;
 
 async function openFinder(): Promise<void> {
-  if (!arena || inEncounter) return;
+  if (!arena || inEncounter || editTool) return;
   inEncounter = true;
   autoFinderArmed = false;
   appEl.classList.add('dimmed');
@@ -123,6 +148,8 @@ async function openFinder(): Promise<void> {
       encounterM: COLLECT_EXIT_M,
       closeWhenFlat: true,
       orientation,
+      obstacles: pos ? obstaclesNear(obstacles, pos) : [],
+      calibration,
       onCollect: (id) => {
         const c = arena?.crystals.find((x) => x.id === id);
         if (c && !c.collected) {
@@ -177,7 +204,14 @@ btnArena.addEventListener('click', () => {
   const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
   void DOE.requestPermission?.().catch(() => {});
   void orientation.start();
-  arena = new Arena(pos, { ...DEFAULT_ARENA, seed: Date.now() & 0xffff });
+  const near = obstaclesNear(obstacles, pos);
+  arena = new Arena(pos, { ...DEFAULT_ARENA, seed: Date.now() & 0xffff }, (p) => blocked(near, p));
+  // Jokaisen talon taakse yksi kristalli, jotta piiloutumisen näkee varmasti.
+  for (const spot of hidingSpots(near, pos)) {
+    if (arena.contains(spot) && !blocked(near, spot)) {
+      arena.crystals.push({ id: arena.crystals.length, pos: spot, collected: false });
+    }
+  }
   score = 0;
   setEncounter(null);
   btnFinder.hidden = false;
@@ -192,24 +226,129 @@ btnSource.addEventListener('click', () => {
 });
 
 canvas.addEventListener('pointerdown', (e) => {
-  // Simulaatiossa tutkan napautus kävelyttää pelaajan sinne.
-  if (!(source instanceof SimulatedGps) || !pos) return;
+  if (!pos) return;
   const rect = canvas.getBoundingClientRect();
   const { scale, cx, cy } = view();
   const sx = (e.clientX - rect.left) * devicePixelRatio - cx;
   const sy = (e.clientY - rect.top) * devicePixelRatio - cy;
   // Kumotaan kartan kierto.
-  const r = facing === null ? 0 : (facing * Math.PI) / 180;
+  const r = -mapRotation();
   const x = (sx * Math.cos(r) - sy * Math.sin(r)) / scale;
   const y = -(sx * Math.sin(r) + sy * Math.cos(r)) / scale;
-  const center = arena?.center ?? pos;
-  source.walkTo(fromLocal(center, { x, y }));
+  const tapped = fromLocal(mapCenter()!, { x, y });
+  if (editTool) {
+    onEditTap(tapped);
+    return;
+  }
+  // Simulaatiossa tutkan napautus kävelyttää pelaajan sinne.
+  if (source instanceof SimulatedGps) source.walkTo(tapped);
 });
+
+// --- Esteiden muokkaus ---
+
+btnEdit.addEventListener('click', () => {
+  if (!pos) {
+    infoEl.textContent = 'Odotetaan sijaintia ennen esteiden merkitsemistä…';
+    return;
+  }
+  editTool = 'none';
+  pendingTaps = [];
+  editBar.hidden = false;
+  mainButtons.hidden = true;
+  btnFinder.hidden = true;
+  setEncounter(null);
+  updateEditUi();
+});
+
+editBar.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button');
+  if (!btn || !editTool) return;
+  const tool = btn.dataset.tool as EditTool | undefined;
+  if (tool) {
+    editTool = tool;
+    pendingTaps = [];
+  }
+  const last = obstacles[obstacles.length - 1];
+  switch (btn.dataset.act) {
+    case 'taller':
+    case 'lower': {
+      const k = btn.dataset.act === 'taller' ? 1 : -1;
+      if (last?.kind === 'house') last.eavesM = Math.max(2, last.eavesM + k);
+      if (last?.kind === 'tree') last.heightM = Math.max(4, last.heightM + 2 * k);
+      saveObstacles(obstacles);
+      break;
+    }
+    case 'undo':
+      if (pendingTaps.length) pendingTaps.pop();
+      else obstacles.pop();
+      saveObstacles(obstacles);
+      break;
+    case 'done':
+      editTool = null;
+      pendingTaps = [];
+      editBar.hidden = true;
+      mainButtons.hidden = false;
+      btnFinder.hidden = !arena;
+      checkEncounter();
+      draw();
+      return;
+  }
+  updateEditUi();
+});
+
+function onEditTap(p: LatLon): void {
+  if (editTool === 'none' || !editTool) return;
+  if (editTool === 'house') {
+    pendingTaps.push(p);
+    if (pendingTaps.length === 3) {
+      const [a, b, c] = pendingTaps;
+      pendingTaps = [];
+      const h = houseFromTaps(a, b, c);
+      if (h) obstacles.push(h);
+      else infoEl.textContent = 'Talo jäi liian pieneksi, yritä uudelleen.';
+    }
+  } else {
+    obstacles.push({ kind: 'tree', pos: p, shape: editTool, ...TREE_DEFAULTS[editTool] });
+  }
+  saveObstacles(obstacles);
+  updateEditUi();
+}
+
+function updateEditUi(): void {
+  for (const b of editBar.querySelectorAll<HTMLButtonElement>('button[data-tool]')) {
+    b.classList.toggle('active', b.dataset.tool === editTool);
+  }
+  const last = obstacles[obstacles.length - 1];
+  const lastTxt =
+    last?.kind === 'house'
+      ? ` Viimeisin talo: räystäs ${last.eavesM} m (▲▼ muuttaa).`
+      : last?.kind === 'tree'
+        ? ` Viimeisin puu: ${last.heightM} m (▲▼ muuttaa).`
+        : '';
+  const steps = ['Napauta talon yhtä nurkkaa.', 'Napauta saman seinän toista nurkkaa.', 'Napauta talon vastakkaista seinää.'];
+  infoEl.textContent =
+    editTool === 'house'
+      ? `${steps[pendingTaps.length]}${lastTxt}`
+      : editTool === 'spruce' || editTool === 'birch'
+        ? `Napauta puun paikkaa kartalla.${lastTxt}`
+        : `Merkitse kartalle talot ja isot puut, joiden taakse kristallit voivat piiloutua. Esteitä: ${obstacles.length}.`;
+  draw();
+}
+
+/** Kartan keskipiste: muokatessa pelaaja, muuten pelialueen keskus. */
+function mapCenter(): LatLon | null {
+  return editTool ? pos : (arena?.center ?? pos);
+}
+
+/** Kartan kierto radiaaneina: muokatessa pohjoinen ylös, muuten katsesuunta ylös. */
+function mapRotation(): number {
+  return editTool || facing === null ? 0 : (-facing * Math.PI) / 180;
+}
 
 function view() {
   const w = canvas.width;
   const h = canvas.height;
-  const radius = (arena?.opts.radiusM ?? DEFAULT_ARENA.radiusM) * 1.1;
+  const radius = editTool ? EDIT_RADIUS_M : (arena?.opts.radiusM ?? DEFAULT_ARENA.radiusM) * 1.1;
   return { scale: Math.min(w, h) / 2 / radius, cx: w / 2, cy: h / 2 };
 }
 
@@ -223,9 +362,9 @@ function draw(): void {
   const { scale, cx, cy } = view();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!pos) return;
-  const center = arena?.center ?? pos;
+  const center = mapCenter() ?? pos;
   // Kartta kääntyy kompassin tapaan: katsesuunta osoittaa aina ylöspäin.
-  const rot = facing === null ? 0 : (-facing * Math.PI) / 180;
+  const rot = mapRotation();
   mapRot = rot;
   ctx.save();
   ctx.translate(cx, cy);
@@ -241,7 +380,8 @@ function draw(): void {
     const l = toLocal(center, p);
     return [cx + l.x * scale, cy - l.y * scale] as const;
   };
-  if (arena) {
+  drawObstacles(P, scale);
+  if (arena && !editTool) {
     ctx.strokeStyle = '#7b5cff';
     ctx.lineWidth = 2 * devicePixelRatio;
     ctx.beginPath();
@@ -315,6 +455,39 @@ function draw(): void {
 
 /** Kartan nykyinen kierto; kuvakkeet piirretään pystyyn kierrosta huolimatta. */
 let mapRot = 0;
+
+function drawObstacles(P: (p: LatLon) => readonly [number, number], scale: number): void {
+  const dpr = devicePixelRatio;
+  for (const o of obstacles) {
+    if (o.kind === 'house') {
+      ctx.fillStyle = 'rgba(200,190,170,0.55)';
+      ctx.strokeStyle = '#e8dcc0';
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.beginPath();
+      o.corners.forEach((c, i) => {
+        const [x, y] = P(c);
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      const [x, y] = P(o.pos);
+      ctx.fillStyle = o.shape === 'spruce' ? 'rgba(40,140,70,0.7)' : 'rgba(120,190,90,0.6)';
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(3 * dpr, o.crownM * scale), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#ffd34d';
+  for (const t of pendingTaps) {
+    const [x, y] = P(t);
+    ctx.beginPath();
+    ctx.arc(x, y, 5 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
 
 function diamond(x: number, y: number, r: number): void {
   ctx.save();

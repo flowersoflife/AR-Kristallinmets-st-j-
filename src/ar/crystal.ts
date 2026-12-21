@@ -11,6 +11,8 @@ export class CrystalObject {
   private readonly light: THREE.PointLight;
   private t = 0;
   private burstT = -1;
+  private vis = 1;
+  private visTarget = 1;
 
   constructor(size = 0.35) {
     const geo = new THREE.OctahedronGeometry(size, 0);
@@ -67,6 +69,14 @@ export class CrystalObject {
     this.group.add(this.core, this.shell, this.sparks, this.light, this.hitTarget);
   }
 
+  /**
+   * Himmentää kristallin (1 = täysin näkyvä, 0 = piilossa), esim. puun latvuksen takana.
+   * Muutos liukuu pehmeästi update-kutsuissa.
+   */
+  setVisibility(k: number): void {
+    this.visTarget = Math.max(0, Math.min(1, k));
+  }
+
   get collecting(): boolean {
     return this.burstT >= 0;
   }
@@ -84,8 +94,15 @@ export class CrystalObject {
     this.sparks.rotation.y += dt * 0.3;
     const bob = Math.sin(this.t * 2) * 0.05;
     this.core.position.y = this.shell.position.y = bob;
-    this.light.intensity = 2.5 + Math.sin(this.t * 3) * 0.8;
-    if (this.burstT < 0) return false;
+    this.vis += (this.visTarget - this.vis) * (1 - Math.exp(-dt * 4));
+    const coreMat = this.core.material as THREE.MeshStandardMaterial;
+    coreMat.transparent = this.vis < 0.99;
+    coreMat.opacity = this.vis;
+    this.light.intensity = (2.5 + Math.sin(this.t * 3) * 0.8) * this.vis;
+    if (this.burstT < 0) {
+      (this.sparks.material as THREE.PointsMaterial).opacity = 0.9 * this.vis;
+      return false;
+    }
     this.burstT += dt;
     const k = Math.min(this.burstT / 0.9, 1);
     this.core.scale.setScalar(1 + k * 0.6);
@@ -93,7 +110,7 @@ export class CrystalObject {
     this.shell.scale.setScalar(1 + k * 1.5);
     (this.shell.material as THREE.MeshBasicMaterial).opacity = 0.18 * (1 - k);
     this.sparks.scale.setScalar(1 + k * 5);
-    (this.sparks.material as THREE.PointsMaterial).opacity = 0.9 * (1 - k);
+    (this.sparks.material as THREE.PointsMaterial).opacity = 0.9 * (1 - k) * this.vis;
     this.core.visible = k < 0.85;
     return k >= 1;
   }
