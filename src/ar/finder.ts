@@ -60,6 +60,23 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   });
+  // Vianetsintä: ilmansuuntakyltit 60 m päässä, riippumatta GPS:stä. Jos nämäkin heiluvat,
+  // syy on suunta-anturissa; jos vain kristallit heiluvat, syy on GPS:ssä.
+  for (const [txt, deg] of [['P', 0], ['I', 90], ['E', 180], ['L', 270]] as const) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(255,211,77,0.9)';
+    g.font = 'bold 100px system-ui';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(txt, 64, 70);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false }));
+    const r = THREE.MathUtils.degToRad(deg);
+    sprite.position.set(Math.sin(r) * 60, 1.4, -Math.cos(r) * 60);
+    sprite.scale.setScalar(6);
+    view.scene.add(sprite);
+  }
   const beacons = new Map<number, Beacon>();
   const beaconFor = (t: FinderTarget): Beacon => {
     let b = beacons.get(t.id);
@@ -148,7 +165,7 @@ export async function runFinder(opts: FinderOptions): Promise<'closed' | 'encoun
         const warn =
           !view.absolute && now - startT > 2000 ? ' (kompassi ei käytössä, suunnat arvioita)' : '';
         overlay.say(`Lähin kristalli ${nearest.d.toFixed(0)} m ${side}${warn}`);
-        sensorEl.textContent = `Suunta-anturi: ${view.sensorName}`;
+        sensorEl.textContent = `Suunta-anturi: ${view.sensorName} · suunta ${heading.toFixed(0)}°`;
       }
       view.renderer.render(view.scene, view.camera);
     });

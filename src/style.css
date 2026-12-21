@@ -29,3 +29,6 @@ button.finder-btn { flex: none; margin: 0 14px 10px; width: calc(100% - 28px); b
 .finder-label[hidden] { display: none; }
 .ar-overlay .ar-encounter { pointer-events: auto; align-self: center; width: 80%; margin: auto 0 10px; }
 .finder-sensor { align-self: center; font-size: .75rem; opacity: .6; margin-bottom: 6px; }
+.ar-overlay.finder { justify-content: flex-end; }
+.ar-overlay.finder .ar-msg { margin-bottom: auto; }
+.ar-overlay.finder .ar-encounter { margin: 0 0 10px; }
