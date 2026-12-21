@@ -1,12 +1,15 @@
 import './style.css';
 import { type LatLon, bearingDeg, fromLocal, toLocal } from './core/geo';
-import { Arena, DEFAULT_ARENA } from './game/arena';
+import { type ArMode, detectArMode, preloadAr, runEncounter } from './ar';
+import { Arena, type Crystal, DEFAULT_ARENA } from './game/arena';
 import { PositionKalman } from './location/kalman';
 import { SimulatedGps } from './location/simulator';
 import { BrowserGps, type LocationSource, type PositionFix } from './location/source';
 
-/** Etäisyys, jolla kristallin kohtaaminen alkaa (vaiheessa 4 tästä avautuu AR). */
+/** Etäisyys, jolla kristallin AR-kohtaaminen avautuu. */
 const ENCOUNTER_M = 8;
+/** Kohtaamisnappi katoaa vasta tätä kauempana, ettei GPS:n heilunta vilkuta sitä. */
+const ENCOUNTER_EXIT_M = 12;
 /** Simulaation oletusaloituspiste, jos oikeaa sijaintia ei ole. */
 const SIM_ORIGIN: LatLon = { lat: 60.4045, lon: 25.1053 };
 
@@ -17,6 +20,7 @@ const canvas = $<HTMLCanvasElement>('radar');
 const ctx = canvas.getContext('2d')!;
 const btnArena = $<HTMLButtonElement>('btn-arena');
 const btnSource = $<HTMLButtonElement>('btn-source');
+const btnEncounter = $<HTMLButtonElement>('btn-encounter');
 
 const params = new URLSearchParams(location.search);
 let simMode = params.has('sim');
@@ -26,6 +30,10 @@ let raw: PositionFix | null = null;
 let pos: LatLon | null = null;
 let arena: Arena | null = null;
 let score = 0;
+let arMode: ArMode = 'fallback';
+let encounterTarget: Crystal | null = null;
+let inEncounter = false;
+void detectArMode().then((m) => (arMode = m));
 
 function startSource(): void {
   source?.stop();
@@ -48,23 +56,50 @@ function onFix(fix: PositionFix): void {
 }
 
 function checkEncounter(): void {
-  if (!arena || !pos) return;
+  if (!arena || !pos || inEncounter) return;
   const n = arena.nearest(pos);
   if (!n) {
+    setEncounter(null);
     infoEl.textContent = `Kaikki kristallit kerätty! Pisteet: ${score}`;
     return;
   }
-  if (n.distanceM <= ENCOUNTER_M) {
-    // Vaihe 4: tähän WebXR-kohtaaminen. Nyt kerätään suoraan.
-    n.crystal.collected = true;
-    score++;
-    navigator.vibrate?.(200);
-    infoEl.textContent = `Kristalli kerätty! (${score}/${arena.crystals.length})`;
+  const limit = encounterTarget === n.crystal ? ENCOUNTER_EXIT_M : ENCOUNTER_M;
+  if (n.distanceM <= limit) {
+    if (encounterTarget !== n.crystal) navigator.vibrate?.(200);
+    setEncounter(n.crystal);
+    infoEl.textContent = `Kristalli on lähellä! Avaa AR ja etsi se. · ${score}/${arena.crystals.length}`;
     return;
   }
+  setEncounter(null);
   const b = bearingDeg(pos, n.crystal.pos);
   infoEl.textContent = `Lähin kristalli ${n.distanceM.toFixed(0)} m, suunta ${compass(b)} · ${score}/${arena.crystals.length}`;
 }
+
+function setEncounter(c: Crystal | null): void {
+  encounterTarget = c;
+  btnEncounter.hidden = !c;
+}
+
+btnEncounter.addEventListener('click', async () => {
+  const target = encounterTarget;
+  if (!target || !arena || inEncounter) return;
+  inEncounter = true;
+  btnEncounter.disabled = true;
+  try {
+    if (await runEncounter(arMode)) {
+      target.collected = true;
+      score++;
+      setEncounter(null);
+    }
+  } catch (e) {
+    statusEl.textContent = `AR-virhe: ${(e as Error).message}`;
+  } finally {
+    inEncounter = false;
+    btnEncounter.disabled = false;
+    checkEncounter();
+    draw();
+  }
+});
 
 function compass(deg: number): string {
   const names = ['P', 'KO', 'I', 'KA', 'E', 'LO', 'L', 'LU'];
@@ -75,6 +110,8 @@ btnArena.addEventListener('click', () => {
   if (!pos) return;
   arena = new Arena(pos, { ...DEFAULT_ARENA, seed: Date.now() & 0xffff });
   score = 0;
+  setEncounter(null);
+  preloadAr(arMode);
   checkEncounter();
   draw();
 });
@@ -125,7 +162,7 @@ function draw(): void {
     ctx.stroke();
     for (const c of arena.crystals) {
       const [x, y] = P(c.pos);
-      ctx.fillStyle = c.collected ? '#3a3a4a' : '#5ef2ff';
+      ctx.fillStyle = c.collected ? '#3a3a4a' : c === encounterTarget ? '#ffffff' : '#5ef2ff';
       diamond(x, y, 7 * devicePixelRatio);
     }
   }

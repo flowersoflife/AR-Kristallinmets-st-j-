@@ -9,7 +9,7 @@ Pelaaja luo ympärilleen noin 150 metrin pelialueen, ja pellolle syntyy taikakri
 1. **Päätökset ja repo** – konsepti A + PWA valittu. Julkaisu GitHub Pagesiin (GPS ja WebXR vaativat HTTPS:n).
 2. **Runko** ✅ – Vite + TypeScript, GPS + Kalman-tasoitus, simulaatiotila, tutka, kristallien synty, testit.
 3. **Kartta ja pelialue** – OSM-tiilikartta tutkan taustalle, pelaajan suunta (kompassi).
-4. **AR-kohtaaminen** – WebXR (Androidin Chrome): kristalli asettuu maahan. Varatila: kamerakuva + kompassi (esim. lumi, iPhone).
+4. **AR-kohtaaminen** ✅ – WebXR (Androidin Chrome): kristalli asettuu maahan. Varatila: kamerakuva + kompassi (esim. lumi, iPhone).
 5. **Pelikierros** – 10 min ajastin, pisteet, virvatulet, äänet ja värinä.
 6. **Peltotesti** – GPS:n heilunta, AR lumella, akun kulutus, etäisyyksien viritys.
 7. **Jatko** – riimuloitsut, moninpeli MQTT:llä tai Unity, testin perusteella.
@@ -23,11 +23,12 @@ npm test         # logiikan testit (Vitest)
 npm run build    # tuotantoversio kansioon dist/
 ```
 
-Simulaatiotila: lisää osoitteeseen `?sim`. Liiku nuolinäppäimillä / WASD:lla tai napauta tutkaa, niin pelaaja kävelee sinne.
+Simulaatiotila: lisää osoitteeseen `?sim`. AR:n varatilan voi pakottaa lisäämällä `&ar=fallback`. Liiku nuolinäppäimillä / WASD:lla tai napauta tutkaa, niin pelaaja kävelee sinne.
 
 ## Rakenne
 
 - `src/core` – maantiede (etäisyys, suuntima, paikallinen koordinaatisto) ja siemennetty satunnaisuus
 - `src/location` – sijaintilähteet (selaimen GPS, simulaatio) ja Kalman-suodatin
 - `src/game` – pelialue ja kristallit
+- `src/ar` – AR-kohtaaminen: WebXR (maahan osuminen) ja varatila (kamera + asentoanturi)
 - `tests` – Vitest-testit

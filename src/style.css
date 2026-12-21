@@ -11,3 +11,15 @@ h1 { margin: 0; font-size: 1.2rem; color: #5ef2ff; }
 button { flex: 1; padding: 14px; font-size: 1rem; border: 0; border-radius: 10px; background: #7b5cff; color: #fff; }
 button:disabled { opacity: .4; }
 button.secondary { background: #2b2840; }
+button.encounter { flex: none; margin: 0 14px 10px; width: calc(100% - 28px); background: linear-gradient(90deg, #1aa8ff, #9b7bff); font-weight: 600; animation: pulse 1.2s ease-in-out infinite alternate; }
+button[hidden] { display: none; }
+@keyframes pulse { from { box-shadow: 0 0 0 rgba(94,242,255,0); } to { box-shadow: 0 0 22px rgba(94,242,255,.7); } }
+
+/* AR-näkymä */
+.ar-video, .ar-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+.ar-video { object-fit: cover; z-index: 10; background: #000; }
+.ar-video.no-camera { background: radial-gradient(circle at 50% 70%, #2a3b2a, #0b0f0b); }
+.ar-canvas { z-index: 11; touch-action: none; }
+.ar-overlay { position: fixed; inset: 0; z-index: 12; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px); }
+.ar-msg { align-self: center; background: rgba(18,16,28,.75); padding: 10px 16px; border-radius: 10px; font-size: 1.05rem; text-align: center; }
+.ar-close { pointer-events: auto; flex: none; align-self: center; width: 60%; background: rgba(43,40,64,.9); }
