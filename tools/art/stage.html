@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#111}canvas{position:fixed;inset:0}.hk-pad{position:fixed;inset:0;z-index:2}.hk-stick{display:none}</style>
+<body><div id="ui"></div>
+<script type="module">
+import * as THREE from 'three';
+import { FreeDriver } from '/src/home/engine/free.ts';
+import { Stage, MOODS } from '/src/home/engine/stage.ts';
+import { ToyData } from '/src/home/engine/toys.ts';
+import { MODELS } from '/src/home/scan/rooms.ts';
+import { homeFromBoxes } from '/src/home/scan/build.ts';
+import { Home } from '/src/home/scan/home.ts';
+import { bursts, Fig } from '/src/home/engine/fx.ts';
+const q = new URLSearchParams(location.search);
+const model = MODELS[q.get('room') ?? 'living'];
+const ui = document.getElementById('ui');
+const data = await ToyData.load('/home/toys.bin');
+const d = new FreeDriver(model, ui, true);
+const st = new Stage(d, data, ui);
+d.start(st.scene);
+const home = new Home(homeFromBoxes(model.corners, model.height, model.boxes));
+st.setHome(home);
+st.setMood(MOODS[q.get('mood') ?? 'dusk'], true);
+const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0,1,0), one = new THREE.Vector3(1,1,1);
+const place = (name, p, s, yaw = 0, tint) => { const root = new THREE.Matrix4().compose(new THREE.Vector3(p.x,p.y,p.z), qt.setFromAxisAngle(up, yaw), new THREE.Vector3(s,s,s)); for (const k of data.partsOf(name)) { const part = k ? name + '.' + k : name; const id = st.toys.add(part, tint); const pv = data.pivot(part); st.toys.set(id, root.clone().multiply(new THREE.Matrix4().makeTranslation(pv))); } };
+window.S = { st, d, home, place, data, THREE, bursts, Fig };
+const items = ['torni1','talo1','talo2','kuusi','tykki','mylly','talo3','torni2'];
+let i = 0;
+for (const pl of home.surfaces) if (pl.kind !== 'floor') { for (const s of home.spots(pl, 0.09, 3, 0.24)) { place(items[i % items.length], s, .2, i * .8, new THREE.Color(i % 2 ? '#d8372b' : '#2f7fd6')); i++; } }
+const F = home.floor;
+for (let k = 0; k < 9; k++) { const p = home.nearestFree({ x: Math.cos(k*2.4)*(.4+k*.13), z: Math.sin(k*2.4)*(.4+k*.13) }, .08); place(['kuusi','kuusi2','kivi1','liesi','kanto','torni3'][k%6], {x:p.x,y:0,z:p.z}, k%6===3?.3:.22, k, new THREE.Color('#e0452f')); }
+st.onFrame = () => { st.lamp({x:0,y:.25,z:0}, '#ff9a3c', 1.3, 1.6); st.lamp({x:-1.2,y:.7,z:-.6}, '#5fb7ff', .9, 1.2); };
+d.goto(+(q.get('x') ?? 0), +(q.get('z') ?? 1.7), +(q.get('yaw') ?? 0), +(q.get('pitch') ?? -.45), +(q.get('y') ?? 1.45));
+if (q.has('fx')) { st.onFrame = () => { st.lamp({x:0,y:.25,z:0}, '#ff9a3c', 1.3, 1.6); st.fx.rune({x:0,y:0,z:.6}, .3, '#7fe0ff', 1); st.fx.ring({x:-.6,y:0,z:.6}, .22, '#ffc23d', {dash:18, spin:.05, fill:.25}); st.fx.beam({x:-1,y:.6,z:0},{x:1,y:1,z:-.4}, .05, '#7fe0ff'); st.fx.bar({x:0,y:.5,z:.2},.12,.6,'#e0452f'); st.fx.wave({x:.7,y:0,z:.7},.3,'#ff9a3c',.8); st.fx.mark(Fig.Heart,{x:.4,y:.6,z:.3},.05,'#ff5a7a',1,1); st.fx.chevron({x:.3,y:0,z:1},0,-1,.1,'#fff4dc'); };
+ bursts.boom(st.fx,{x:-.4,y:.2,z:.3}); bursts.snow(st.fx,{x:.5,y:.3,z:.4},2); bursts.magic(st.fx,{x:.1,y:.9,z:0},'#a07fff'); bursts.petals(st.fx,{x:-.8,y:.8,z:.2},2); bursts.chips(st.fx,{x:.9,y:.5,z:.2}); }
+for (let k = 0; k < 8; k++) d.step(1/60);
+document.title = 'ready';
+</script>

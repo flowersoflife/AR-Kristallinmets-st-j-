@@ -83,7 +83,7 @@ def giant_eye():
         # Luomi on puolipallon kuori: v kulkee reunasta laelle, u ympäri.
         u, v = np.meshgrid(np.linspace(0, 2 * np.pi, 33), np.linspace(-0.06, 1, 11))
         e = v * np.pi / 2
-        r = 0.545 + 0.012 * np.sin(v * 26) * (1 - np.clip(v, 0, 1)) + 0.03 * (v < 0.02)
+        r = 0.572 + 0.012 * np.sin(v * 26) * (1 - np.clip(v, 0, 1)) + 0.03 * (v < 0.02)
         P = np.stack([r * np.cos(e) * np.sin(u), sg * r * np.sin(e), r * np.cos(e) * np.cos(u)], -1)
         c = rgb(skin) * (0.72 + 0.34 * np.clip(v, 0, 1))[..., None]
         s = grid(P, c, 'skin', False)
