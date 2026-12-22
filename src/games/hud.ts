@@ -135,7 +135,7 @@ export class Hud {
     const card = el('g-result');
     card.append(el('g-stars', 'div', '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars)));
     card.append(el('', 'h2', r.title), el('', 'p', r.text));
-    card.append(el('g-score', 'div', `${r.score}`), el('g-best', 'div', r.score >= best ? 'Uusi ennätys!' : `Ennätys ${best}`));
+    card.append(el('g-score', 'div', `${r.score}`), el('g-best', 'div', r.score > 0 && r.score >= best ? 'Uusi ennätys!' : `Ennätys ${best}`));
     if (r.extra) card.append(r.extra);
     const again = el('', 'button', 'Uudestaan');
     const menu = el('secondary', 'button', 'Muut pelit');

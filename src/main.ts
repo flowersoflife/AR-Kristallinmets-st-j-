@@ -668,6 +668,7 @@ const menu = new GameMenu({
   ],
 });
 if (params.get('peli')) menu.hide();
+else if (params.has('pallot')) menu.openBoltSheet((params.get('pallot') ?? '').toUpperCase());
 else if (params.has('seinat')) void menu.openRoomSheet();
 else if (params.has('poyta')) void menu.openTableSheet(TABLE_GAMES.find((g) => g.id === params.get('poyta')) ?? TABLE_GAMES[0]);
 $('btn-menu').addEventListener('click', () => menu.show());

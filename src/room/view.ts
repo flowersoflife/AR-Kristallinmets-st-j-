@@ -170,9 +170,9 @@ export class XrView implements RoomView {
       this.renderer.xr.updateCamera(this.camera);
       publishCamera(this.camera, this.renderer.xr.getCamera().cameras[0]?.viewport?.w || innerHeight);
     }
-    const xrCam = (pose?.views[0] as (XRView & { camera?: object }) | undefined)?.camera;
+    const xrCam = (pose?.views[0] as (XRView & { camera?: { height: number } }) | undefined)?.camera;
     const texture = xrCam && this.renderer.xr.getCameraTexture(xrCam as never);
-    this.photo = texture ? { texture, crop: FULL } : null;
+    this.photo = texture ? { texture, crop: FULL, rows: xrCam!.height } : null;
     this.followPin(frame, ref);
     if (this.scanning) {
       this.readPlanes(frame, ref);
@@ -327,8 +327,9 @@ export class GyroView implements RoomView {
   private wake: { release(): Promise<void> } | null = null;
   private readonly cleanup: (() => void)[] = [];
 
-  constructor(private readonly orientation: OrientationTracker) {
-    this.view = new CameraView(orientation, { far: 400, maxPixelRatio: 1.75 });
+  /** sharp: tarkempi kamerakuva (1080p) kaukaisten kohteiden tunnistamiseen. */
+  constructor(private readonly orientation: OrientationTracker, sharp = false) {
+    this.view = new CameraView(orientation, { far: 400, maxPixelRatio: 1.75, sharp });
     const texture = new THREE.VideoTexture(this.view.video);
     texture.colorSpace = THREE.NoColorSpace;
     this.photo = { texture, crop: new THREE.Vector2(1, 1) };
@@ -341,6 +342,10 @@ export class GyroView implements RoomView {
   }
   get renderer(): THREE.WebGLRenderer {
     return this.view.renderer;
+  }
+  /** Kamerakuvan koko pisteinä. */
+  get videoSize(): { w: number; h: number } {
+    return { w: this.view.video.videoWidth, h: this.view.video.videoHeight };
   }
   get hasCamera(): boolean {
     return !this.view.video.classList.contains('no-camera');
@@ -382,6 +387,7 @@ export class GyroView implements RoomView {
     // Sama rajaus kuin videon object-fit: cover.
     const k = v.videoWidth / v.videoHeight / this.camera.aspect;
     this.photo.crop.set(k > 1 ? 1 / k : 1, k > 1 ? 1 : k);
+    this.photo.rows = v.videoHeight * this.photo.crop.y;
     return this.photo;
   }
 

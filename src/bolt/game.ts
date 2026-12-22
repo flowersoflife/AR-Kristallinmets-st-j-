@@ -1,0 +1,723 @@
+import * as THREE from 'three';
+import { type LatLon, bearingDeg, distanceM } from '../core/geo';
+import { coverFov } from '../game/alignment';
+import type { Sound } from '../games/audio';
+import { Glow, Particles, clamp, rgb, runeCircle, shared } from '../games/fx';
+import type { Hud, Result } from '../games/hud';
+import { GyroView, type RoomView } from '../room/view';
+import type { OrientationTracker } from '../sensors/orientation';
+import { type Clue, type Dir, FovFit, type Track, flightS, gpsClue, identify, impact, minCrop, pickCrop, trackAt, wrapPi } from './aim';
+import { PeopleFinder, dirOf, vecOf } from './detect/finder';
+import { BOLT, type Incoming, type Match, type MatchEvents, type Rank, type Rival, type SharedPose } from './match';
+
+/** Yhteinen koordinaatisto, jos pelaajat ovat kohdistaneet puhelimensa samaan merkkiin. */
+export interface SharedFrame {
+  /** Oma paikka ja suunta yhteisessä koordinaatistossa. */
+  mine(camera: THREE.Camera): SharedPose;
+  /** Toisen pelaajan vartalon keskikohta omassa koordinaatistossa. */
+  body(p: SharedPose, out: THREE.Vector3): THREE.Vector3;
+}
+
+export interface BoltContext {
+  view: RoomView;
+  hud: Hud;
+  sound: Sound;
+  orientation: OrientationTracker;
+  getPos: () => LatLon | null;
+  getAccuracy: () => number | null;
+  /** null = harjoittelu yksin. */
+  code: string | null;
+  frame: SharedFrame | null;
+}
+
+interface Ball {
+  id: string;
+  big: boolean;
+  start: number;
+  from: THREE.Vector3;
+  dir: THREE.Vector3;
+  speed: number;
+  glow: Glow;
+  /** Kohteet, joiden etäisyyden pallo on jo ohittanut. */
+  passed: Set<string>;
+  pending: { key: string; t: number; ball: Dir; dist: number }[];
+  aimed: string | null;
+  aimedTrack: number | null;
+}
+
+interface Figure {
+  group: THREE.Group;
+  hat: THREE.Group;
+  ring: ReturnType<typeof runeCircle>;
+  mat: THREE.MeshLambertMaterial;
+  pos: THREE.Vector3;
+  seen: boolean;
+  shake: number;
+}
+
+const FALLBACK_M = 12;
+const RANGE_M = 60;
+/** Pelaajan vartalo on puhelimen takana ja alapuolella. */
+export const BODY_BACK_M = 0.35;
+export const BODY_DOWN_M = 0.55;
+const FOV_KEY = 'taikapallot.kuvakulma';
+const HEX = (c: string): THREE.Vector3 => rgb(parseInt(c.slice(1), 16));
+const WHITE = new THREE.Vector3(1, 1, 1);
+
+export class BoltGame implements MatchEvents {
+  readonly finder = new PeopleFinder();
+  match!: Match;
+  private readonly fx = new Particles(1400, 0.6);
+  private readonly root = new THREE.Group();
+  private readonly balls: Ball[] = [];
+  private readonly inbound = new Map<string, Glow>();
+  private readonly figures = new Map<string, Figure>();
+  private readonly shieldBtn = button('g-side g-shield', 'Kilpi');
+  private readonly startBtn = button('g-start', 'Aloita erä');
+  private readonly nameBtn = button('g-side g-name', 'Kuka?');
+  private readonly names = document.createElement('div');
+  private readonly ward = document.createElement('div');
+  private t = 0;
+  private looks = 0;
+  private charge = -1;
+  private practice = { shots: 0, hits: 0 };
+  private fit: FovFit | null = null;
+  private fitFor = '';
+  private readonly last = new Map<number, { yaw: number; x: number; t: number }>();
+  private lookYaw = 0;
+  private seenAt = 0;
+  private readonly aim = new THREE.Vector3(0, 0, -1);
+  private readonly eye = new THREE.Vector3();
+  private done: (() => void) | null = null;
+  private countShown = 0;
+
+  constructor(private readonly c: BoltContext) {
+    const { view, hud } = c;
+    this.root.add(this.fx.points);
+    if (view.kind === 'xr') this.root.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.5));
+    view.scene.add(this.root);
+    hud.root.classList.add('bolt');
+    hud.reticle.className = 'g-reticle bow';
+    this.ward.className = 'g-ward';
+    this.names.className = 'g-names';
+    this.names.hidden = this.nameBtn.hidden = this.startBtn.hidden = true;
+    this.shieldBtn.hidden = !c.code;
+    hud.root.append(this.ward, this.shieldBtn, this.startBtn, this.nameBtn, this.names);
+    hud.action.hidden = false;
+    for (const b of [hud.action, this.shieldBtn, this.startBtn, this.nameBtn, this.names]) b.addEventListener('beforexrselect', (e) => e.preventDefault());
+    hud.action.addEventListener('pointerdown', (e) => {
+      hud.action.setPointerCapture(e.pointerId);
+      this.charge = this.t;
+    });
+    hud.action.addEventListener('pointerup', () => this.release());
+    hud.action.addEventListener('pointercancel', () => (this.charge = -1));
+    hud.action.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.shieldBtn.addEventListener('pointerdown', () => this.shield());
+    this.startBtn.addEventListener('click', () => this.match.startRound());
+    this.nameBtn.addEventListener('click', () => this.openNames());
+    this.finder.onResult = (t) => this.sawPeople(t);
+    view.onFrame = (dt) => this.frame(dt);
+  }
+
+  /** Pelaa, kunnes pelaaja valitsee lopputuloksesta "Muut pelit". */
+  play(): Promise<void> {
+    return new Promise((res) => (this.done = res));
+  }
+
+  // --- Ruutusilmukka ---
+
+  private frame(dt: number): void {
+    const { view, hud } = this.c;
+    this.t += dt;
+    shared.uT.value = this.t;
+    if (view instanceof GyroView) this.fitFov(view);
+    const now = performance.now() / 1000;
+    this.eye.setFromMatrixPosition(view.camera.matrixWorld);
+    this.aim.set(0, 0, -1).transformDirection(view.camera.matrixWorld);
+    this.match.tick(now, this.whereAmI());
+    this.look();
+    this.moveBalls(now);
+    this.moveInbound(now);
+    this.drawPeople(dt, now);
+    this.drawHud(now);
+    hud.endFrame();
+  }
+
+  private get compass(): boolean {
+    return this.c.view.kind === 'gyro' && this.c.orientation.absolute;
+  }
+
+  private whereAmI() {
+    const pos = this.c.getPos();
+    const acc = this.c.getAccuracy();
+    return {
+      gps: pos && acc !== null ? { pos, acc } : null,
+      heading: this.compass ? this.c.orientation.cameraHeadingDeg() : null,
+      pose: this.c.frame && !this.c.view.lost ? this.c.frame.mine(this.c.view.camera) : null,
+    };
+  }
+
+  /** Kameran kuvakulma: alkuarvo videon koosta ja tarkennus sen mukaan, miten kohteet siirtyvät kuvassa. */
+  private fitFov(view: GyroView): void {
+    const { w, h } = view.videoSize;
+    if (!w) return;
+    const cam = view.camera;
+    const key = `${w}x${h}@${innerWidth}x${innerHeight}`;
+    if (key !== this.fitFor) {
+      this.fitFor = key;
+      const saved = Number(localStorage.getItem(FOV_KEY)) || Number(localStorage.getItem('taikakyla.kuvakulma')) || 66;
+      const v = coverFov(clamp(saved, 45, 90), w, h, innerWidth, innerHeight);
+      this.fit = new FovFit(Math.tan(THREE.MathUtils.degToRad(v / 2)) * cam.aspect);
+    }
+    const v = 2 * THREE.MathUtils.radToDeg(Math.atan(this.fit!.half / cam.aspect));
+    if (Math.abs(v - cam.fov) < 0.15) return;
+    cam.fov = v;
+    cam.updateProjectionMatrix();
+  }
+
+  // --- Tunnistus ---
+
+  /** Suunta näkymän koordinaatteina, tai null jos se on kuvan ulkopuolella. */
+  private project(d: Dir): { x: number; y: number } | null {
+    const cam = this.c.view.camera;
+    vecOf(d, tmp).add(this.eye).applyMatrix4(cam.matrixWorldInverse);
+    if (tmp.z > -0.05) return null;
+    tmp.applyMatrix4(cam.projectionMatrix);
+    return Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 ? { x: tmp.x, y: tmp.y } : null;
+  }
+
+  private look(): void {
+    const { view } = this.c;
+    const feed = view.feed();
+    if (!feed || !this.finder.idle) return;
+    const now = performance.now() / 1000;
+    const cam = view.camera;
+    const minHy = minCrop(feed.rows ?? 1080);
+    // Lentävän pallon kohde on tärkein, sitten tähtäintä lähin ihminen.
+    const inFlight = this.balls.find((b) => b.aimedTrack !== null)?.aimedTrack;
+    const tr = this.finder.tracker.tracks.find((x) => x.id === inFlight) ?? this.nearest(Infinity);
+    let focus: { x: number; y: number; hy: number } | null = null;
+    if (tr) {
+      const dt = Math.min(0.3, now - tr.t);
+      const p = this.project({ az: tr.az + tr.vaz * dt, el: tr.el + tr.vel * dt });
+      if (p) focus = { ...p, hy: Math.tan(tr.hh) * cam.projectionMatrix.elements[5] };
+    }
+    const f = dirOf(this.aim);
+    this.lookYaw = f.az;
+    this.finder.look(view.renderer, cam, feed, pickCrop(this.looks++, focus, minHy, cam.projectionMatrix.elements[5] / cam.projectionMatrix.elements[0]));
+  }
+
+  private sawPeople(t: number): void {
+    const solid = this.finder.tracker.solid;
+    if (solid.length) this.seenAt = this.t;
+    identify(solid, this.clues());
+    if (!this.fit || Math.abs(this.aim.y) > 0.4) return;
+    for (const tr of solid) {
+      if (tr.t !== t) continue;
+      const x = Math.tan(clamp(wrapPi(tr.az - this.lookYaw), -1.2, 1.2)) / this.fit.half;
+      const p = this.last.get(tr.id);
+      if (p && t - p.t < 0.5) this.fit.add(wrapPi(this.lookYaw - p.yaw), x - p.x);
+      this.last.set(tr.id, { yaw: this.lookYaw, x, t });
+    }
+    if (this.last.size > 30) this.last.clear();
+  }
+
+  private clues(): Clue[] {
+    const me = this.c.getPos();
+    const acc = this.c.getAccuracy();
+    return [...this.match.rivals.values()].map((r) => {
+      const b = this.bodyOf(r);
+      if (b) {
+        const d = b.distanceTo(this.eye);
+        return { id: r.id, az: dirOf(b.sub(this.eye).normalize()).az, azTol: Math.atan2(0.7, d) + 0.03, dist: d, distTol: 1 + d * 0.15, look: r.look };
+      }
+      if (!me || acc === null || !r.gps || !this.compass) return { id: r.id, look: r.look };
+      const q = gpsClue(r.id, THREE.MathUtils.degToRad(bearingDeg(me, r.gps.pos)), distanceM(me, r.gps.pos), acc, r.gps.acc);
+      return { ...q, look: r.look };
+    });
+  }
+
+  /** Vartalon keskikohta merkkikohdistuksen mukaan, jos molemmat ovat kohdistaneet. Viestin viive arvioidaan nopeudesta. */
+  private bodyOf(r: Rival): THREE.Vector3 | null {
+    if (!this.c.frame || !r.pose || this.c.view.lost) return null;
+    const { now, prev, t, dt } = r.pose;
+    const age = performance.now() / 1000 - t;
+    if (age > 1.5) return null;
+    const k = Math.min(0.3, age + 0.08) / dt;
+    const p: SharedPose = [now[0] + (now[0] - prev[0]) * k, now[1], now[2] + (now[2] - prev[2]) * k, now[3]];
+    return this.c.frame.body(p, new THREE.Vector3());
+  }
+
+  /** Tähtäintä lähin ihminen enintään max radiaanin päässä vartalon reunasta. */
+  private nearest(max: number): Track | null {
+    const a = dirOf(this.aim);
+    let best: Track | null = null;
+    let least = max;
+    for (const tr of this.finder.tracker.solid) {
+      const g = Math.hypot(Math.max(0, Math.abs(wrapPi(tr.az - a.az)) - tr.hw), Math.max(0, Math.abs(tr.el - a.el) - tr.hh));
+      if (g < least || (!best && g <= least)) {
+        least = g;
+        best = tr;
+      }
+    }
+    return best;
+  }
+
+  /** Harjoittelussa jokainen ihminen on maali; pelissä vain pelaajaksi tunnistettu. */
+  private valid(tr: Track): boolean {
+    return !this.match.rivals.size || tr.who !== null;
+  }
+
+  // --- Ampuminen ---
+
+  private release(): void {
+    if (this.charge < 0) return;
+    const big = this.t - this.charge >= BOLT.chargeS;
+    this.charge = -1;
+    const { hud, sound } = this.c;
+    const tr = this.nearest(0.12);
+    let dist = tr?.dist ?? FALLBACK_M;
+    let to = tr?.who ?? null;
+    if (!tr) {
+      // Kamera ei näe ketään, mutta merkkikohdistus voi tietää, että pelaaja on tähtäimessä.
+      for (const r of this.match.rivals.values()) {
+        const b = this.bodyOf(r);
+        if (b && b.clone().sub(this.eye).normalize().angleTo(this.aim) < 0.12) {
+          to = r.id;
+          dist = b.distanceTo(this.eye);
+        }
+      }
+    }
+    const dur = flightS(dist, big);
+    const id = this.match.shoot(to, dur, big);
+    if (!id) return;
+    const glow = new Glow(HEX(this.match.color), big ? 0.55 : 0.28, 1.3);
+    this.root.add(glow);
+    this.balls.push({ id, big, start: performance.now() / 1000, from: this.eye.clone(), dir: this.aim.clone(), speed: dist / dur, glow, passed: new Set(), pending: [], aimed: to, aimedTrack: tr?.id ?? null });
+    this.practice.shots++;
+    sound.whoosh(big ? 300 : 700, big ? 1400 : 2600, big ? 0.6 : 0.35, 0.35);
+    navigator.vibrate?.(big ? 60 : 25);
+    if (!tr && !to && this.finder.state === 'on') hud.toast('Tähtäimessä ei ole ketään.', 1.2);
+  }
+
+  private moveBalls(now: number): void {
+    const color = HEX(this.match.color);
+    for (let i = this.balls.length - 1; i >= 0; i--) {
+      const b = this.balls[i];
+      const age = now - b.start;
+      const p = tmp2.copy(b.dir).multiplyScalar(b.speed * age).add(b.from);
+      const rel = tmp3.copy(p).sub(this.eye);
+      const far = rel.length();
+      // Pallo näyttää lähtevän kädestä ja asettuu heti tähtäyslinjalle.
+      b.glow.position.copy(p);
+      b.glow.position.y -= 0.28 * Math.exp(-age * 9);
+      if (far > 0.8) this.fx.emit({ pos: b.glow.position, color, count: b.big ? 3 : 2, jitter: b.big ? 0.15 : 0.06, spread: 0.25, life: 0.45, size: b.big ? 0.22 : 0.12 });
+      if (age > 0.12) {
+        const ball = dirOf(rel.normalize());
+        for (const tg of this.targets()) {
+          if (b.passed.has(tg.key) || far < tg.dist) continue;
+          b.passed.add(tg.key);
+          b.pending.push({ key: tg.key, t: now, ball, dist: tg.dist });
+        }
+      }
+      if (this.judge(b, now) || ((far > RANGE_M || age > 7) && !b.pending.length)) {
+        this.root.remove(b.glow);
+        b.glow.material.dispose();
+        this.balls.splice(i, 1);
+      }
+    }
+  }
+
+  /** Kaikki, joihin pallo voi osua: kuvassa näkyvät ihmiset ja merkkikohdistuksella tunnetut pelaajat, joita kamera ei näe. */
+  private targets(): { key: string; dist: number }[] {
+    const out = this.finder.tracker.solid.filter((t) => this.valid(t)).map((t) => ({ key: `t${t.id}`, dist: t.dist }));
+    for (const r of this.match.rivals.values()) {
+      if (this.finder.tracker.solid.some((t) => t.who === r.id)) continue;
+      const b = this.bodyOf(r);
+      if (b) out.push({ key: `p${r.id}`, dist: b.distanceTo(this.eye) });
+    }
+    return out;
+  }
+
+  /** Ratkaisee pallon ohitukset, kun kamera on ehtinyt kuvata kohteen osumahetkellä. true = osui, pallo katoaa. */
+  private judge(b: Ball, now: number): boolean {
+    for (let i = b.pending.length - 1; i >= 0; i--) {
+      const q = b.pending[i];
+      const radius = BOLT.radius[b.big ? 'big' : 'small'];
+      if (q.key[0] === 'p') {
+        b.pending.splice(i, 1);
+        const r = this.match.rivals.get(q.key.slice(1));
+        const body = r && this.bodyOf(r);
+        if (!r || !body) continue;
+        const d = body.distanceTo(this.eye);
+        const s = { t: q.t, ...dirOf(tmp.copy(body).sub(this.eye).normalize()), hw: Math.atan(0.3 / d), hh: Math.atan(0.88 / d) };
+        const im = impact(q.ball, s, d, radius);
+        if (im.hit) return this.strike(b, r, body);
+        this.nearMiss(b, r.id, im.missM, im.side);
+        continue;
+      }
+      const tr = this.finder.tracker.tracks.find((x) => `t${x.id}` === q.key);
+      const s = tr && trackAt(tr, q.t, now);
+      if (!tr || !s) {
+        if (tr && now - q.t < 0.6) continue;
+        b.pending.splice(i, 1);
+        if (b.aimedTrack !== null && q.key === `t${b.aimedTrack}`) this.c.hud.toast('Kohde katosi kuvasta. Pidä se näkyvissä, kunnes pallo on perillä.', 2.2);
+        continue;
+      }
+      b.pending.splice(i, 1);
+      const im = impact(q.ball, s, q.dist, radius);
+      const r = tr.who ? this.match.rivals.get(tr.who) : undefined;
+      if (im.hit) return this.strike(b, r, vecOf(q.ball, new THREE.Vector3()).multiplyScalar(q.dist).add(this.eye), tr);
+      if (b.aimedTrack === tr.id) this.nearMiss(b, r?.id ?? null, im.missM, im.side);
+    }
+    return false;
+  }
+
+  private strike(b: Ball, r: Rival | undefined, at: THREE.Vector3, tr?: Track): true {
+    const { hud, sound } = this.c;
+    const color = HEX(this.match.color);
+    const size = Math.max(0.12, at.distanceTo(this.eye) * 0.02);
+    this.fx.emit({ pos: at, color, count: b.big ? 90 : 45, spread: b.big ? 5 : 3, life: 0.8, size: size * 1.4 });
+    this.fx.emit({ pos: at, color: WHITE, count: 16, spread: 2, life: 0.4, size });
+    const fig = this.figures.get(r?.id ?? `t${tr?.id}`);
+    if (fig) fig.shake = 1;
+    this.practice.hits++;
+    if (r) this.match.hit(b.id, r.id, b.big);
+    else {
+      sound.note(880, 0.2, 0.6, 'triangle');
+      navigator.vibrate?.(60);
+      hud.toast(`Osuma! ${this.practice.hits}/${this.practice.shots}`, 1.6);
+    }
+    return true;
+  }
+
+  private nearMiss(b: Ball, who: string | null, missM: number, side: string): void {
+    const cm = Math.max(1, Math.round(missM * 100));
+    const where = { left: 'vasemmalta', right: 'oikealta', over: 'yläpuolelta', under: 'alapuolelta' }[side];
+    this.c.hud.toast(`Ohi ${where}, ${cm < 100 ? `${cm} cm` : `${(cm / 100).toFixed(1).replace('.', ',')} m`}`, 1.8);
+    if (who && missM < 3) this.match.missed(b.id, who, cm);
+  }
+
+  // --- Vastustajan pallot ---
+
+  /** Suunta, josta pelaajan pallo tulee: ensisijaisesti kamerasta, sitten merkistä, GPS:stä ja kompassista. */
+  private sourceOf(r: Rival | undefined): THREE.Vector3 {
+    const flat = dirOf(this.aim).az;
+    if (!r) return vecOf({ az: flat, el: 0 }).multiplyScalar(FALLBACK_M).add(this.eye);
+    const tr = this.finder.tracker.solid.find((t) => t.who === r.id);
+    if (tr) return vecOf(tr).multiplyScalar(tr.dist).add(this.eye);
+    const b = this.bodyOf(r);
+    if (b) return b;
+    const me = this.c.getPos();
+    let az = flat;
+    if (this.compass && r.heading !== null) az = THREE.MathUtils.degToRad(r.heading + 180);
+    else if (this.compass && me && r.gps) az = THREE.MathUtils.degToRad(bearingDeg(me, r.gps.pos));
+    return vecOf({ az, el: 0 }).multiplyScalar(FALLBACK_M).add(this.eye);
+  }
+
+  private moveInbound(now: number): void {
+    const { hud, view } = this.c;
+    const live = new Set<string>();
+    for (const s of this.match.incoming) {
+      const r = this.match.rivals.get(s.by);
+      const k = (now - s.start) / s.dur;
+      if (k > 1 || !s.atMe) continue;
+      live.add(s.id);
+      const color = HEX(r?.color ?? '#ffffff');
+      let g = this.inbound.get(s.id);
+      if (!g) {
+        g = new Glow(color, s.big ? 0.55 : 0.3, 1.3);
+        this.root.add(g);
+        this.inbound.set(s.id, g);
+      }
+      const from = this.sourceOf(r);
+      g.position.lerpVectors(from, tmp.copy(this.eye).setY(this.eye.y - 0.12), Math.min(0.97, k));
+      this.fx.emit({ pos: g.position, color, count: 2, jitter: 0.08, spread: 0.2, life: 0.4, size: s.big ? 0.22 : 0.13 });
+      hud.mark(`in${s.id}`, from, 'Väistä!', view.camera, 'only', '#ff8a7a');
+    }
+    for (const [id, g] of this.inbound) {
+      if (live.has(id)) continue;
+      this.root.remove(g);
+      g.material.dispose();
+      this.inbound.delete(id);
+    }
+  }
+
+  // --- Kuva ---
+
+  private figure(key: string, color: string): Figure {
+    let f = this.figures.get(key);
+    if (f) return f;
+    const mat = new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+    const hat = new THREE.Group();
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.025, 28), mat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.135, 0.42, 24, 4), mat);
+    cone.position.y = 0.21;
+    // Hatun kärki taipuu hieman sivulle.
+    const pos = cone.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + 0.09 * Math.max(0, (pos.getY(i) + 0.05) / 0.26) ** 2);
+    cone.geometry.computeVertexNormals();
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.138, 0.05, 24, 1, true), new THREE.MeshLambertMaterial({ color: 0xffe6a0, emissive: 0x8a6a20 }));
+    band.position.y = 0.035;
+    hat.add(brim, cone, band);
+    const ring = runeCircle(HEX(color), 0.75);
+    ring.position.y = 0;
+    const group = new THREE.Group();
+    group.add(hat, ring);
+    this.root.add(group);
+    f = { group, hat, ring, mat, pos: new THREE.Vector3(), seen: false, shake: 0 };
+    this.figures.set(key, f);
+    return f;
+  }
+
+  private drawPeople(dt: number, now: number): void {
+    const { hud, view } = this.c;
+    for (const f of this.figures.values()) f.seen = false;
+    const camOnly = new Set<string>();
+    for (const tr of this.finder.tracker.solid) {
+      const lead = clamp(now - tr.t, 0, 0.15);
+      const at = vecOf({ az: tr.az + tr.vaz * lead, el: tr.el + tr.vel * lead }, tmp).multiplyScalar(tr.dist).add(this.eye);
+      if (!this.valid(tr)) {
+        hud.mark(`t${tr.id}`, tmp2.copy(at).setY(at.y + Math.tan(tr.hh) * tr.dist), 'Ei pelaaja', view.camera, false, '#aab');
+        continue;
+      }
+      const r = tr.who ? this.match.rivals.get(tr.who) : undefined;
+      if (r) camOnly.add(r.id);
+      const half = Math.min(1.1, Math.tan(tr.hh) * tr.dist);
+      let label = r ? `${r.name}  ${r.hp > 0 ? `${r.hp} ❤` : 'kaatui'}  ${tr.dist.toFixed(0)} m` : `Maali  ${tr.dist.toFixed(0)} m`;
+      const b = r && this.bodyOf(r);
+      if (b) {
+        // Vertailu: paljonko merkkikohdistus ja kamera ovat eri mieltä sivusuunnassa.
+        const off = Math.abs(wrapPi(dirOf(tmp2.copy(b).sub(this.eye).normalize()).az - tr.az)) * tr.dist;
+        label += `  merkki ±${Math.round(off * 100)} cm`;
+      }
+      this.pose(r?.id ?? `t${tr.id}`, r?.color ?? '#c79bff', at, half, label, dt, r ? r.hp <= 0 : false);
+    }
+    for (const r of this.match.rivals.values()) {
+      if (camOnly.has(r.id)) continue;
+      const b = this.bodyOf(r);
+      if (b) this.pose(r.id, r.color, b, 0.88, `${r.name}  ${r.hp} ❤  ${b.distanceTo(this.eye).toFixed(0)} m  (merkistä)`, dt, r.hp <= 0, true);
+    }
+    for (const [key, f] of this.figures) {
+      if (f.seen) continue;
+      this.root.remove(f.group);
+      f.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+      this.figures.delete(key);
+    }
+  }
+
+  private pose(key: string, color: string, at: THREE.Vector3, half: number, label: string, dt: number, down: boolean, edge = false): void {
+    const fresh = !this.figures.has(key);
+    const f = this.figure(key, color);
+    f.seen = true;
+    if (fresh || f.pos.distanceTo(at) > 4) f.pos.copy(at);
+    else f.pos.lerp(at, 1 - Math.exp(-dt * 13));
+    f.shake = Math.max(0, f.shake - dt * 2);
+    f.group.position.copy(f.pos);
+    // Hattu istuu päälaella: kehyksen yläreuna on hiusten tai pipon päällä.
+    f.hat.position.set(Math.sin(this.t * 60) * 0.05 * f.shake, half - 0.13 + (down ? -0.5 : 0) + f.shake * 0.25, 0);
+    f.hat.rotation.set(0, Math.atan2(this.eye.x - f.pos.x, this.eye.z - f.pos.z), Math.sin(this.t * 40) * 0.3 * f.shake + (down ? 1.2 : 0));
+    f.ring.position.y = -half + 0.03;
+    f.ring.material.uniforms.uP.value = down ? 0.25 : 1;
+    f.mat.emissiveIntensity = 0.35 + f.shake;
+    this.c.hud.mark(key, tmp2.copy(f.pos).setY(f.pos.y + half + 0.42), label, this.c.view.camera, edge, color);
+  }
+
+  private drawHud(now: number): void {
+    const { hud, view, code } = this.c;
+    const m = this.match;
+    const r = m.round;
+    const left = r?.started ? Math.max(0, Math.ceil(r.to - now)) : 0;
+    const row = (a: string, b: string) => `<div class="g-row"><span>${a}</span><span>${b}</span></div>`;
+    if (code) {
+      const place = m.ranks().findIndex((x) => x.me) + 1;
+      const n = m.rivals.size + 1;
+      hud.setStats(
+        `<div class="g-bar${m.hp <= 35 ? ' low' : ''}"><i style="width:${m.down ? 0 : m.hp}%"></i></div>` +
+          row(`${m.score} pistettä`, r?.started ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `Koodi ${code}`) +
+          row(n > 1 ? (r?.started ? `Sija ${place}/${n}` : `Pelaajia ${n}`) : 'Odotetaan kavereita', ''),
+      );
+    } else hud.setStats(row('Harjoittelu', `Osumat ${this.practice.hits}/${this.practice.shots}`));
+
+    const wait = Math.ceil((r && !r.started ? r.from : 0) - now);
+    if (wait > 0 && wait !== this.countShown && wait <= 3) {
+      hud.title(String(wait), 'Hajaantukaa');
+      this.c.sound.note(440, 0.15, 0.3, 'triangle');
+    }
+    this.countShown = wait;
+
+    const tr = this.nearest(0);
+    const locked = !!tr && this.valid(tr) && (tr.who ? m.rivals.get(tr.who)!.hp > 0 : true);
+    hud.reticle.className = `g-reticle bow${locked ? ' locked' : ''}`;
+    const held = this.charge >= 0 ? this.t - this.charge : 0;
+    const big = held >= BOLT.chargeS;
+    hud.action.classList.toggle('empty', m.down || m.waiting || m.shielded || now < m.fireReady);
+    hud.action.classList.toggle('full', big);
+    hud.action.style.setProperty('--load', `${Math.min(1, held / BOLT.chargeS) * 100}%`);
+    setText(hud.action, m.down ? 'Kaatunut' : big ? 'Päästä!' : 'Ammu');
+    const cool = m.shieldReady - now;
+    this.shieldBtn.classList.toggle('off', cool > 0 || m.down);
+    setText(this.shieldBtn, cool > 0 && !m.shielded ? `${Math.ceil(cool)} s` : 'Kilpi');
+    this.ward.classList.toggle('on', m.shielded);
+    hud.root.classList.toggle('fallen', m.down);
+    this.startBtn.hidden = !code || !!r || !m.rivals.size;
+    this.nameBtn.hidden = m.rivals.size < 2 || !tr || !this.names.hidden;
+
+    let hint = '';
+    if (!view.hasCamera) hint = 'Peli tarvitsee kameran. Salli kameran käyttö selaimen asetuksista.';
+    else if (this.finder.state === 'failed') hint = 'Ihmisten tunnistus ei käynnistynyt. Sulje peli ja avaa se uudelleen Chromessa.';
+    else if (this.finder.state === 'loading') hint = 'Ladataan ihmisten tunnistusta, ensimmäisellä kerralla noin 15 Mt…';
+    else if (m.down) hint = `Kaaduit! Jatkat ${Math.ceil(m.downUntil - now)} s päästä`;
+    else if (r && !r.started) hint = `Erä alkaa ${Math.max(1, wait)} s päästä`;
+    else if (view.lost) hint = 'Paikannus hukassa. Osoita kameraa hetki maahan tai seinään.';
+    else if (this.t - this.seenAt > 6 && !this.balls.length) hint = 'Osoita kameralla ihmistä. Parhaiten näkyy valoisassa, alle 40 metrin päästä.';
+    else if (code && !m.rivals.size) hint = `Kaveri liittyy koodilla ${code}. Voit harjoitella sillä välin.`;
+    hud.hint(hint);
+  }
+
+  private shield(): void {
+    if (!this.match.raiseShield()) return;
+    this.charge = -1;
+    this.c.sound.glide([220, 660], 0.4, 0.12, 'triangle', 1800);
+    navigator.vibrate?.(30);
+  }
+
+  /** Kolmen tai useamman pelissä: kerrotaan kuka tähtäimessä on, ja peli muistaa hänen vaatteensa. */
+  private openNames(): void {
+    const tr = this.nearest(0.05);
+    if (!tr?.look) return this.c.hud.toast('Mene lähemmäs, jotta vaatteet erottuvat.', 2);
+    const id = tr.id;
+    const close = () => (this.names.hidden = true);
+    const items = [...this.match.rivals.values()].map((r) => {
+      const b = button('', r.name);
+      b.addEventListener('click', () => {
+        const t = this.finder.tracker.tracks.find((x) => x.id === id);
+        if (t?.look) {
+          this.match.tellLook(r.id, t.look);
+          identify(this.finder.tracker.solid, this.clues());
+          this.c.hud.toast(`${r.name} tunnistetaan nyt vaatteista.`, 2);
+        } else this.c.hud.toast('Hän ehti kadota kuvasta. Yritä uudelleen.', 2);
+        close();
+      });
+      return b;
+    });
+    const no = button('secondary', 'Peru');
+    no.addEventListener('click', close);
+    const p = document.createElement('p');
+    p.textContent = 'Kuka tähtäimessä on?';
+    this.names.replaceChildren(p, ...items, no);
+    this.names.hidden = false;
+  }
+
+  // --- Pelin tapahtumat ---
+
+  joined(name: string): void {
+    this.c.hud.toast(`${name} liittyi peliin`, 2.5);
+    this.c.sound.chord([523, 659, 784]);
+  }
+  left(name: string): void {
+    this.c.hud.toast(`${name} poistui`, 2.5);
+  }
+  shot(s: Incoming): void {
+    if (!s.atMe || this.match.down) return;
+    this.c.sound.whoosh(1800, 500, Math.max(0.3, s.dur), 0.3);
+    navigator.vibrate?.(40);
+  }
+  hurt(by: Rival | undefined, dmg: number, blocked: boolean, down: boolean): void {
+    const { hud, sound } = this.c;
+    const who = by?.name ?? 'Joku';
+    if (blocked) {
+      hud.flash('#8fd8ff');
+      hud.toast(`Kilpi torjui: ${who}`, 1.6);
+      return sound.note(1200, 0.2, 0.5, 'triangle');
+    }
+    hud.flash('#ff4a3a');
+    navigator.vibrate?.(down ? [200, 80, 300] : 180);
+    sound.glide([300, 90], 0.4, 0.3, 'square', 700);
+    if (down) {
+      this.charge = -1;
+      hud.title('Kaaduit', `${who} osui`);
+    } else hud.toast(`${who} osui sinuun, −${dmg}`, 1.8);
+  }
+  dodged(by: Rival | undefined, cm: number): void {
+    this.c.hud.toast(`Väistit pallon! ${by?.name ?? 'Kaveri'} ampui ${cm < 100 ? `${cm} cm` : `${Math.round(cm / 100)} m`} ohi`, 1.8);
+  }
+  landed(who: Rival | undefined, result: 'hit' | 'block' | 'down' | 'safe', points: number): void {
+    const { hud, sound } = this.c;
+    const n = who?.name ?? 'Kaveri';
+    if (result === 'block') return hud.toast(`${n} torjui kilvellä`, 1.6);
+    if (result === 'safe') return hud.toast(`${n} on hetken suojassa`, 1.6);
+    navigator.vibrate?.(60);
+    sound.chord(result === 'down' ? [523, 659, 784, 1046] : [784, 1046], 0.06);
+    if (result === 'down') hud.title(`${n} kaatui`, `+${points} pistettä`);
+    else hud.toast(`Osuma: ${n}, +${points}`, 1.6);
+  }
+  revived(): void {
+    this.c.hud.toast('Olet taas pelissä, hetken suojassa.', 2);
+  }
+  round(phase: 'countdown' | 'go' | 'end', ranks: Rank[]): void {
+    const { hud, sound } = this.c;
+    if (phase === 'countdown') return hud.reset();
+    if (phase === 'go') {
+      hud.reset();
+      hud.title('Nyt!', 'Kolme minuuttia');
+      return sound.chord([392, 523, 784]);
+    }
+    this.names.hidden = true;
+    const place = ranks.findIndex((r) => r.me) + 1;
+    const list = document.createElement('ol');
+    list.className = 'g-ranks';
+    for (const r of ranks) {
+      const li = document.createElement('li');
+      li.textContent = `${r.name}: ${r.score} p, kaatui ${r.downs}`;
+      if (r.me) li.className = 'me';
+      list.append(li);
+    }
+    const tie = ranks.length > 1 && ranks[0].score === ranks[1].score && ranks[0].downs === ranks[1].downs && place <= 2;
+    const res: Result = {
+      title: tie ? 'Tasapeli' : place === 1 ? 'Voitit erän' : `Sija ${place}`,
+      text: `Palloistasi osui ${this.practice.hits}/${this.practice.shots}.`,
+      stars: tie ? 2 : Math.max(1, 4 - place),
+      score: this.match.score,
+      extra: list,
+    };
+    this.practice = { shots: 0, hits: 0 };
+    sound.chord(place === 1 ? [523, 659, 784, 1046, 1318] : [440, 523, 659]);
+    const key = 'ennatys-bolt';
+    const best = Math.max(res.score, Number(localStorage.getItem(key) ?? 0));
+    localStorage.setItem(key, String(best));
+    void hud.results(res, best).then((w) => (w === 'again' ? hud.reset() : this.done?.()));
+  }
+
+  dispose(): void {
+    this.c.view.onFrame = null;
+    this.finder.dispose();
+    this.c.view.scene.remove(this.root);
+    if (this.fit && this.c.view instanceof GyroView) {
+      // Muistetaan kuvakulma pitkän sivun kulmana seuraavaa kertaa varten.
+      const { w, h } = this.c.view.videoSize;
+      const k = Math.max(innerWidth / w, innerHeight / h);
+      const focal = innerWidth / 2 / this.fit.half;
+      const long = THREE.MathUtils.radToDeg(2 * Math.atan((Math.max(w, h) * k) / 2 / focal));
+      if (Number.isFinite(long)) localStorage.setItem(FOV_KEY, long.toFixed(1));
+    }
+  }
+}
+
+const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
+const tmp3 = new THREE.Vector3();
+
+function button(cls: string, text: string): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.className = cls;
+  b.textContent = text;
+  return b;
+}
+function setText(e: HTMLElement, t: string): void {
+  if (e.textContent !== t) e.textContent = t;
+}

@@ -43,6 +43,19 @@ Kokeilutila "Käsiohjaus ja lasitila" (rasti pelin aloituksessa):
 
 Ilman kameraa (tietokone) peli käyttää mallihuonetta; `?skannaa` pakottaa mittauksen myös silloin.
 
+## Taikapallot (tarkka moninpeli)
+
+Kaksi tai useampi pelaaja ampuu toisiaan taikapalloilla. Osuma ratkeaa kamerakuvasta, ei GPS:stä. Linkki `?pallot=KOODI` avaa pelin aloituksen. Koodi on kansiossa `src/bolt`:
+
+- `detect/` – ihmisten tunnistus puhelimessa omassa säikeessään (EfficientDet-Lite0, `public/models/person_detector.tflite`). Kuvasta leikataan kohteen ympäriltä neliö, jotta kaukainenkin ihminen erottuu. Kamerakuva ei lähde puhelimesta.
+- `aim.ts` – seuranta, osuman laskenta, pelaajan tunnistus ja kuvakulman tarkentuminen (testattu). Pallo osuu, jos ihminen on pallon kohdalla sillä hetkellä, kun pallo saapuu hänen etäisyydelleen.
+- `match.ts` – säännöt ja viestit (testattu). Ampujan puhelin ratkaisee osuman, osuman saaneen puhelin elämät ja kilven.
+- `game.ts` – näkymä ja ohjaus.
+
+GPS ja kompassi vain kertovat, kuka kuvassa näkyvä ihminen on. Kolmen tai useamman pelissä **Kuka?** opettaa pelaajan vaatteiden värit kaikille.
+
+Tunnistus mitattiin 120 COCO-valokuvalla: 45 kuvapisteen korkuinen ihminen löytyi 84 %:ssa ja 60 pisteen 92 %:ssa kuvista, ja sivusuunnan virhe oli mediaanina noin 2 % ihmisen korkeudesta. 1080p-kameralla 60 pistettä vastaa laskennallisesti noin 40 metriä.
+
 ## Loitsukaksintaistelu (moninpeli)
 
 Paina **⚔ Kaksintaistelu**, anna velhollesi nimi ja sama pelikoodi kuin kavereilla (tai luo uusi ja jaa linkki `?peli=KOODI`). Sijainnit jaetaan julkisen MQTT-välittäjän kautta (HiveMQ, varalla EMQX), ilman omaa palvelinta. Muut pelaajat näkyvät tutkalla ja kamerassa velhoina. Nosta puhelin pystyyn, tähtää ristikolla velhoon (ristikko muuttuu vihreäksi) ja paina **🔥 Loitsu**. Osuma vie 25 elämää; nollassa kaadut ja palaat 6 s päästä.

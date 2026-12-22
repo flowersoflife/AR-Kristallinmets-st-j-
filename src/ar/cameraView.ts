@@ -15,7 +15,7 @@ export class CameraView {
 
   constructor(
     readonly orientation: OrientationTracker,
-    opts: { far?: number; maxPixelRatio?: number } = {},
+    private readonly opts: { far?: number; maxPixelRatio?: number; sharp?: boolean } = {},
   ) {
     this.video.className = 'ar-video fade';
     this.video.playsInline = true;
@@ -49,7 +49,7 @@ export class CameraView {
     void this.orientation.start();
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: this.opts.sharp ? 1920 : 1280 }, height: { ideal: this.opts.sharp ? 1080 : 720 } },
         audio: false,
       });
       this.video.srcObject = this.stream;

@@ -10,7 +10,7 @@ export type NetMessage = { type: string; from: string; [k: string]: unknown };
 
 /**
  * Pelin viestiyhteys: kaikki saman pelikoodin pelaajat julkaisevat ja tilaavat aiheen
- * kristalli/duel/v1/<KOODI>/#. Viestit ovat JSONia; omat viestit suodatetaan pois.
+ * kristalli/<kanava>/<KOODI>/#. Viestit ovat JSONia; omat viestit suodatetaan pois.
  */
 export class DuelNet {
   private client: MqttClient | null = null;
@@ -23,10 +23,12 @@ export class DuelNet {
     readonly code: string,
     readonly myId: string,
     private readonly brokers = DEFAULT_BROKERS,
+    /** Pelin oma aihe, jotta eri moninpelit eivät sekoitu samalla koodilla. */
+    private readonly channel = 'duel/v1',
   ) {}
 
   private get base(): string {
-    return `kristalli/duel/v1/${this.code}`;
+    return `kristalli/${this.channel}/${this.code}`;
   }
 
   async connect(): Promise<void> {

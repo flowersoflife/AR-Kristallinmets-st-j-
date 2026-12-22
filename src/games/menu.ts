@@ -2,6 +2,8 @@ import { GAMES, type LaunchContext, playGame } from './index';
 import type { GameInfo } from './stage';
 import { chromeLink, isSamsungBrowser } from '../room/browser';
 import { ROOM_INFO } from '../room/info';
+import { BOLT_INFO } from '../bolt/info';
+import { newGameCode } from '../duel/rules';
 import { TABLE_GAMES, type TableInfo } from '../table/info';
 
 const HANDS_KEY = 'huonepeliKasi';
@@ -35,6 +37,8 @@ export class GameMenu {
     indoor.append(this.card(ROOM_INFO, () => void this.openRoomSheet()));
     const table = h('div', 'g-cards');
     for (const g of TABLE_GAMES) table.append(this.card(g, () => void this.openTableSheet(g)));
+    const versus = h('div', 'g-cards');
+    versus.append(this.card(BOLT_INFO, () => this.openBoltSheet()));
     const old = h('div', 'g-classics');
     for (const c of ctx.classics) {
       const b = h('button', 'secondary');
@@ -45,7 +49,7 @@ export class GameMenu {
       });
       old.append(b);
     }
-    this.root.append(head, h('h2', '', 'Pöydällä'), table, h('h2', '', 'Koko huoneessa'), indoor, h('h2', '', 'Ulkona'), list, old);
+    this.root.append(head, h('h2', '', 'Kavereita vastaan'), versus, h('h2', '', 'Pöydällä'), table, h('h2', '', 'Koko huoneessa'), indoor, h('h2', '', 'Ulkona'), list, old);
     this.sheet.className = 'g-sheet';
     this.sheet.addEventListener('close', () => clearInterval(this.gpsTimer));
     document.body.append(this.root, this.sheet);
@@ -248,6 +252,85 @@ export class GameMenu {
     };
     auto.addEventListener('click', () => void run('xr'));
     manual.addEventListener('click', () => void run('gyro'));
+  }
+
+  /** Moninpelin aloitus: nimi, yhteinen koodi ja kutsulinkki. */
+  openBoltSheet(code = '', error = ''): void {
+    const s = this.sheet;
+    clearInterval(this.gpsTimer);
+    s.style.setProperty('--accent', BOLT_INFO.accent);
+    const how = h('ol');
+    BOLT_INFO.how.forEach((t) => how.append(h('li', '', t)));
+    const field = (label: string, value: string, max: number) => {
+      const l = h('label', 'g-field', label);
+      const i = h('input') as HTMLInputElement;
+      i.value = value;
+      i.maxLength = max;
+      i.autocomplete = 'off';
+      l.append(i);
+      return { l, i };
+    };
+    const name = field('Nimesi', localStorage.getItem('duelName') ?? '', 16);
+    const room = field('Pelikoodi, sama kaikilla', code || newGameCode(), 8);
+    room.i.autocapitalize = 'characters';
+    const invite = h('button', 'secondary', 'Kutsu kaveri');
+    const solo = h('button', 'secondary', 'Harjoittele');
+    const play = h('button', '', 'Pelaa');
+    const close = h('button', 'g-round g-close', '✕');
+    const fields = h('div', 'g-fields');
+    fields.append(name.l, room.l);
+    const row = h('div', 'buttons');
+    row.append(invite, solo, play);
+    const note = h('p', 'g-note', 'Kamerakuva ei lähde puhelimesta. Nimi ja sijainti kulkevat julkisen viestipalvelimen kautta, ja koodin tietävä voi nähdä ne. Pelatkaa paikassa, jossa voi liikkua turvallisesti.');
+    close.addEventListener('click', () => s.close());
+    const wanted = () => room.i.value.trim().toUpperCase();
+    const valid = () => {
+      const ok = /^[A-Z0-9]{3,8}$/.test(wanted());
+      if (!ok) {
+        note.textContent = 'Koodissa on 3–8 kirjainta tai numeroa, ilman ääkkösiä.';
+        room.i.focus();
+      }
+      return ok;
+    };
+    invite.addEventListener('click', async () => {
+      if (!valid()) return;
+      const url = `${location.origin}${location.pathname}?pallot=${wanted()}`;
+      try {
+        if (navigator.share) await navigator.share({ title: BOLT_INFO.title, text: 'Tule taikapallosille', url });
+        else {
+          await navigator.clipboard.writeText(url);
+          note.textContent = `Linkki kopioitu: ${url}`;
+        }
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') note.textContent = `Lähetä kaverille tämä linkki: ${url}`;
+      }
+    });
+    const run = async (c: string | null) => {
+      const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+      void DOE.requestPermission?.().catch(() => {});
+      const who = name.i.value.trim() || 'Velho';
+      localStorage.setItem('duelName', who);
+      s.close();
+      this.hide();
+      this.ctx.onBusy(true);
+      let failed = '';
+      try {
+        await (await import('../bolt')).playBolt(this.ctx, who, c);
+      } catch (e) {
+        console.error(e);
+        failed = `Peli ei käynnistynyt: ${(e as Error).message}`;
+      } finally {
+        this.ctx.onBusy(false);
+        this.show();
+      }
+      if (failed) this.openBoltSheet(wanted(), failed);
+    };
+    solo.addEventListener('click', () => void run(null));
+    play.addEventListener('click', () => valid() && void run(wanted()));
+    s.replaceChildren(close, h('h2', '', BOLT_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), fields, row, note);
+    if (!s.open) s.showModal();
+    // Tunnistus latautuu valmiiksi, kun kaverille lähetetään kutsua.
+    void import('../bolt').then((m) => m.loadFinder()).catch(() => {});
   }
 
   private async launch(g: GameInfo, indoor: boolean): Promise<void> {

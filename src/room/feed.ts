@@ -7,6 +7,16 @@ import * as THREE from 'three';
 export interface CameraFeed {
   texture: THREE.Texture;
   crop: THREE.Vector2;
+  /** Näkyvän kuvan korkeus kameran omina kuvapisteinä, jos se tiedetään. */
+  rows?: number;
+}
+
+/** Osa näkymästä (-1…1): keskipiste ja puolikas leveys ja korkeus. */
+export interface FeedPart {
+  x: number;
+  y: number;
+  hx: number;
+  hy: number;
 }
 
 /** Ruudun peittävä suorakulmio omalla varjostimellaan. */
@@ -48,18 +58,20 @@ export class FeedPass {
   constructor(w: number, h: number) {
     this.target = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     this.quad = screenQuad(
-      `varying vec2 vN; uniform sampler2D uTex; uniform vec2 uCrop,uPix;
-       vec3 at(vec2 o){ return texture2D(uTex,(vec2(vN.x,-vN.y)+o*uPix)*.5*uCrop+.5).rgb; }
+      `varying vec2 vN; uniform sampler2D uTex; uniform vec2 uCrop,uPix,uMid,uHalf;
+       vec3 at(vec2 o){ return texture2D(uTex,(uMid+(vec2(vN.x,-vN.y)+o*uPix)*uHalf)*.5*uCrop+.5).rgb; }
        void main(){ gl_FragColor=vec4((at(vec2(-.5))+at(vec2(.5,-.5))+at(vec2(-.5,.5))+at(vec2(.5)))*.25,1.); }`,
-      { uTex: { value: null }, uCrop: { value: new THREE.Vector2(1, 1) }, uPix: { value: new THREE.Vector2(1 / w, 1 / h) } },
+      { uTex: { value: null }, uCrop: { value: new THREE.Vector2(1, 1) }, uPix: { value: new THREE.Vector2(1 / w, 1 / h) }, uMid: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2(1, 1) } },
     );
     this.scene.add(this.quad);
   }
 
-  read(r: THREE.WebGLRenderer, feed: CameraFeed, out: Uint8Array): Promise<Uint8Array> {
+  read(r: THREE.WebGLRenderer, feed: CameraFeed, out: Uint8Array, part?: FeedPart): Promise<Uint8Array> {
     const u = this.quad.material.uniforms;
     u.uTex.value = feed.texture;
     u.uCrop.value.copy(feed.crop);
+    u.uMid.value.set(part?.x ?? 0, part?.y ?? 0);
+    u.uHalf.value.set(part?.hx ?? 1, part?.hy ?? 1);
     let p!: Promise<unknown>;
     withoutXr(r, () => {
       r.setRenderTarget(this.target);
