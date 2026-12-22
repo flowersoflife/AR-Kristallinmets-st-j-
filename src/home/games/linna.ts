@@ -377,7 +377,8 @@ class War implements Run {
     private readonly level: number,
   ) {
     const { st, home, ui } = c;
-    this.lv = c.duo ? DUO : LEVELS[level];
+    const base = c.duo ? DUO : LEVELS[level];
+    this.lv = { ...base, foes: base.foes.map((f) => ({ ...f, err: f.err * (1 + c.ease * 1.6), wit: f.wit * (1 - c.ease * 0.7) })) };
     this.rnd = seeded(level * 97 + Math.round(home.floor.area * 91) + home.platforms.length * 7);
     for (const v of [...yardUniforms.uMarks.value, ...yardUniforms.uYard.value]) v.set(0, -9, 0, 0);
     this.works = new WallWorks(home, st.toys, st.fx);

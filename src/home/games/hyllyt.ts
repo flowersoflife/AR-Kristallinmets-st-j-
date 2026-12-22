@@ -74,14 +74,16 @@ interface LevelInfo {
   grace: number;
   /** Aika kolmeen tähteen (s) kymmenen kylän kentällä. */
   par: number;
+  /** Yö laskeutuu näin pitkän ajan kuluttua (s), ja silloin voittaa se, jolla on eniten kyliä. */
+  dusk?: number;
 }
 const LEVELS: LevelInfo[] = [
   { name: 'Ensimmäinen lento', goal: 'Valloita hiisien kylä', foes: [{ team: 2, pace: 7, wit: 0.25, start: 10 }], min: 6, max: 7, powers: [], towers: 0, neutral: [4, 8], start: 22, grace: 60, par: 95 },
-  { name: 'Naapurikahakka', goal: 'Hiidet valloittavat vapaita kyliä. Ehdi ensin!', foes: [{ team: 2, pace: 5, wit: 0.5, start: 15 }], min: 8, max: 10, powers: ['salama'], towers: 1, neutral: [6, 12], start: 20, grace: 40, par: 130 },
-  { name: 'Vartiotornit', goal: 'Tornit ampuvat ohi lentäviä. Kierrä tai valtaa ne', foes: [{ team: 3, pace: 4.2, wit: 0.6, start: 18 }], min: 9, max: 12, powers: ['salama', 'kilpi'], towers: 3, neutral: [7, 14], start: 20, grace: 34, par: 150 },
-  { name: 'Kruununryöstö', goal: 'Pidä huoneen korkein paikka 60 sekuntia', foes: [{ team: 2, pace: 2.6, wit: 0.85, start: 26 }], min: 8, max: 11, powers: ['salama', 'kilpi', 'tuuli'], towers: 1, crown: 60, neutral: [7, 13], start: 22, grace: 26, par: 150 },
-  { name: 'Kolmen kuninkaan sota', goal: 'Kaksi vastustajaa, jotka taistelevat myös keskenään', foes: [{ team: 2, pace: 3, wit: 0.75, start: 20 }, { team: 3, pace: 3, wit: 0.75, start: 20 }], min: 10, max: 13, powers: ['salama', 'kilpi', 'tuuli'], towers: 2, neutral: [6, 13], start: 22, grace: 30, par: 210 },
-  { name: 'Koko huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 3.6, wit: 0.75, start: 18 }, { team: 3, pace: 3.6, wit: 0.75, start: 18 }, { team: 4, pace: 3.6, wit: 0.75, start: 18 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 28, grace: 42, par: 260 },
+  { name: 'Naapurikahakka', goal: 'Hiidet valloittavat vapaita kyliä. Ehdi ensin!', foes: [{ team: 2, pace: 5, wit: 0.5, start: 15 }], min: 8, max: 10, powers: ['salama'], towers: 1, neutral: [6, 12], start: 20, grace: 40, par: 130, dusk: 270 },
+  { name: 'Vartiotornit', goal: 'Tornit ampuvat ohi lentäviä. Kierrä tai valtaa ne', foes: [{ team: 3, pace: 4.2, wit: 0.6, start: 18 }], min: 9, max: 12, powers: ['salama', 'kilpi'], towers: 3, neutral: [7, 14], start: 20, grace: 34, par: 150, dusk: 300 },
+  { name: 'Kruununryöstö', goal: 'Pidä huoneen korkein paikka 60 sekuntia', foes: [{ team: 2, pace: 3, wit: 0.8, start: 22 }], min: 8, max: 11, powers: ['salama', 'kilpi', 'tuuli'], towers: 1, crown: 60, neutral: [7, 13], start: 22, grace: 26, par: 150 },
+  { name: 'Kolmen kuninkaan sota', goal: 'Kaksi vastustajaa, jotka taistelevat myös keskenään', foes: [{ team: 2, pace: 3.3, wit: 0.7, start: 18 }, { team: 3, pace: 3.3, wit: 0.7, start: 18 }], min: 10, max: 13, powers: ['salama', 'kilpi', 'tuuli'], towers: 2, neutral: [6, 13], start: 22, grace: 30, par: 210, dusk: 330 },
+  { name: 'Koko huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 3.6, wit: 0.75, start: 18 }, { team: 3, pace: 3.6, wit: 0.75, start: 18 }, { team: 4, pace: 3.6, wit: 0.75, start: 18 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 28, grace: 42, par: 260, dusk: 390 },
 ];
 const POWERS: Record<Power, { name: string; pic: string; cool: number }> = {
   salama: { name: 'Salama', pic: 'salama', cool: 26 },
@@ -150,6 +152,9 @@ class Realm implements Run {
   private wind = 0;
   private hold = [0, 0, 0, 0, 0];
   private over = false;
+  /** Peli ratkesi yön tullen laskemalla kylät. */
+  private dusk = false;
+  private warned = false;
   private coach: Coach | null = null;
   private sent = 0;
   private taken = 0;
@@ -163,7 +168,9 @@ class Realm implements Run {
     level: number,
   ) {
     const { st, home, ui } = c;
-    this.lv = LEVELS[level];
+    const lv = LEVELS[level];
+    const { ease } = c;
+    this.lv = { ...lv, start: Math.round(lv.start * (1 + ease * 0.7)), foes: lv.foes.map((f) => ({ ...f, pace: f.pace * (1 + ease), wit: f.wit * (1 - ease * 0.7), start: Math.round(f.start * (1 - ease * 0.5)) })) };
     this.rnd = seeded(level * 131 + Math.round(home.floor.area * 77) + home.platforms.length);
     st.setHome(home, landPaint);
     st.setMood(MOODS.dusk);
@@ -863,6 +870,17 @@ class Realm implements Run {
     this.updateFlights(dt);
     this.updateNodes(dt);
     this.updateCrown(dt);
+    if (this.lv.dusk && !this.over) {
+      const left = Math.max(0, Math.ceil(this.lv.dusk - this.t));
+      if (left <= 90) {
+        ui.chip('dusk', 'clock', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, { color: '#ffd24a', hot: left <= 20 });
+        if (left === 90 && !this.warned) {
+          this.warned = true;
+          ui.say('Yö laskeutuu pian. Silloin voittaa se, jolla on eniten kyliä.', 6, 'lippu');
+          snd.sfx('tick', 0.8);
+        }
+      }
+    }
     for (let i = this.zaps.length - 1; i >= 0; i--) {
       const z = this.zaps[i];
       z.t += dt * 4.5;
@@ -945,7 +963,16 @@ class Realm implements Run {
       if (this.hold[1] >= this.lv.crown) return this.finish(true);
       if (this.lv.foes.some((f) => this.hold[f.team] >= this.lv.crown!)) return this.finish(false, 'Kruunu jäi vastustajalle');
     }
-    if (!this.lv.foes.some((f) => alive(f.team))) this.finish(true);
+    if (!this.lv.foes.some((f) => alive(f.team))) return this.finish(true);
+    if (this.lv.dusk && this.t >= this.lv.dusk) {
+      // Tasatilanteessa ratkaisee väen määrä.
+      const worth = (k: number) => this.nodes.reduce((s, n) => s + (n.owner === k ? 1000 + n.men : 0), 0);
+      const mine = worth(1);
+      const top = [...this.lv.foes].sort((a, b) => worth(b.team) - worth(a.team))[0];
+      this.dusk = true;
+      if (mine > worth(top.team)) this.finish(true);
+      else this.finish(false, `${TEAMS[top.team].name} pitivät useampaa kylää yön tullen`);
+    }
   }
   private finish(won: boolean, why = ''): void {
     const { ui, st } = this.c;
@@ -960,12 +987,12 @@ class Realm implements Run {
     const par = this.lv.par * (0.6 + 0.04 * this.nodes.length);
     const s = Math.round(this.t);
     const time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    const starsN = !won ? 0 : s <= par ? 3 : s <= par * 1.7 ? 2 : 1;
+    const starsN = !won ? 0 : s <= par ? 3 : s <= par * 1.7 && !this.dusk ? 2 : 1;
     const p = Math.round(par / 5) * 5;
     const o: Outcome = {
       won,
       stars: starsN,
-      title: won ? (starsN === 3 ? 'Salamasota!' : 'Huone valloitettu!') : why,
+      title: won ? (starsN === 3 ? 'Salamasota!' : this.dusk ? 'Voitit laskennassa!' : 'Huone valloitettu!') : why,
       text: won
         ? starsN === 3
           ? 'Lennosto ehti joka hyllylle ennen kuin vastustaja ehti hengähtää.'

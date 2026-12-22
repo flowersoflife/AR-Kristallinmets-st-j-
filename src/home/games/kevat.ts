@@ -357,7 +357,8 @@ class Spring implements Run {
     private readonly level: number,
   ) {
     const { st, home, ui } = c;
-    this.lv = LEVELS[level];
+    const lv = LEVELS[level];
+    this.lv = { ...lv, pace: lv.pace * (1 + c.ease), wit: lv.wit * (1 - c.ease * 0.5), pay: lv.pay * (1 - c.ease * 0.6), time: lv.time + (lv.fort ? Math.round((c.ease * 100) / 10) * 10 : 0) };
     this.rnd = seeded(level * 311 + Math.round(home.floor.area * 91));
     this.left = this.lv.time;
     this.sun = this.lv.start;

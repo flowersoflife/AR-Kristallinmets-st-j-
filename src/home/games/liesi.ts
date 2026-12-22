@@ -223,7 +223,8 @@ class Siege implements Run {
     level: number,
   ) {
     const { st, home, ui } = c;
-    this.night = NIGHTS[level];
+    const night = NIGHTS[level];
+    this.night = { ...night, hard: night.hard * (1 - c.ease * 0.7), coins: Math.round((night.coins * (1 + c.ease * 0.6)) / 5) * 5 };
     this.isEndless = !this.night.waves.length;
     this.rnd = seeded(level * 977 + Math.round(home.floor.area * 100));
     this.coins = this.night.coins;
@@ -1481,7 +1482,7 @@ class Siege implements Run {
     const waves = this.wave + (won ? 1 : 0);
     const rows: [string, string][] = [['Torjuttuja', String(this.kills)], ['Lieden hehku', `${Math.round(k * 100)} %`]];
     const o: Outcome = this.isEndless
-      ? { won: this.wave >= 3, stars: this.wave >= 12 ? 3 : this.wave >= 8 ? 2 : this.wave >= 4 ? 1 : 0, title: `${this.wave} aaltoa!`, text: this.wave >= 8 ? 'Koti kesti pidempään kuin moni linna.' : 'Yö oli tällä kertaa pidempi. Nosta puolustajat korkealle ja muuraa reiät.', rows: [['Aaltoja', String(this.wave)], ...rows], score: this.wave }
+      ? { won: true, stars: this.wave >= 12 ? 3 : this.wave >= 8 ? 2 : this.wave >= 4 ? 1 : 0, title: `${this.wave} aaltoa!`, text: this.wave >= 8 ? 'Koti kesti pidempään kuin moni linna.' : 'Yö oli tällä kertaa pidempi. Nosta puolustajat korkealle ja muuraa reiät.', rows: [['Aaltoja', String(this.wave)], ...rows], score: this.wave }
       : won
         ? { won, stars: k >= 0.9 ? 3 : k >= 0.5 ? 2 : 1, title: k >= 0.9 ? 'Täydellinen puolustus!' : 'Koti pelastui!', text: k >= 0.9 ? 'Yksikään hiisi ei ehtinyt lämmitellä.' : 'Liesi hiipui, mutta ei sammunut. Kolme tähteä saa, kun hehku pysyy yli 90 prosentissa.', rows, score: Math.round(this.hp * 10 + this.kills) }
         : { won, stars: 0, title: 'Liesi sammui', text: 'Vinkki: laita jouset korkealle, josta ne näkevät koko reitin, ja heitä itse lumipalloja koko ajan.', rows: [['Aaltoja', String(waves)], ...rows], score: this.kills, hero: 'halla' };

@@ -22,16 +22,18 @@ interface LevelInfo {
   gems: number;
   /** Vastustajalla on valmiiksi näin monta prismaa. */
   head: number;
+  /** Vastustajalla on näin monta prismaa vähemmän kuin pelaajalla. */
+  less?: number;
   first: Owner;
   tip?: [string, string];
 }
 const LEVELS: LevelInfo[] = [
-  { name: 'Ensimmäinen säde', goal: 'Valaise huoneesta enemmän kuin Himmi', foe: { name: 'Himmi', gen: 'Himmin', model: 'hiisi', wit: 0.05 }, prisms: 6, tall: 0, shades: 0, gems: 0, head: 0, first: 1 },
+  { name: 'Ensimmäinen säde', goal: 'Valaise huoneesta enemmän kuin Himmi', foe: { name: 'Himmi', gen: 'Himmin', model: 'hiisi', wit: 0.05 }, prisms: 6, tall: 0, shades: 0, gems: 0, head: 0, less: 1, first: 1 },
   { name: 'Valokiteet', goal: 'Jokainen kide kentässäsi on arvokas', foe: { name: 'Usva', gen: 'Usvan', model: 'halla', wit: 0.18 }, prisms: 7, tall: 0, shades: 0, gems: 3, head: 0, first: 1, tip: ['Kide antaa neljä prosenttia sille, jonka valokentässä se on.', 'kristalli'] },
   { name: 'Näköala', goal: 'Tolpalta valo näkee huonekalujen yli', foe: { name: 'Köysi', gen: 'Köyden', model: 'kiipija', wit: 0.32 }, prisms: 6, tall: 2, shades: 0, gems: 3, head: 0, first: 2, tip: ['Tolppaprisma näkee sohvan ja pöydän yli ja kantaa kauemmas. Niitä on kaksi.', 'prismatolppa'] },
   { name: 'Varjopatsaat', goal: 'Katkaise vihollisen säteet oikealla hetkellä', foe: { name: 'Hämy', gen: 'Hämyn', model: 'halla', wit: 0.38 }, prisms: 7, tall: 1, shades: 1, gems: 3, head: 0, first: 1, tip: ['Varjopatsas katkaisee kaikki vihollisen säteet 40 sentin päästä.', 'toteemi'] },
   { name: 'Kaamos saapuu', goal: 'Vihollinen on jo sytyttänyt oman nurkkansa', foe: { name: 'Kaamos', gen: 'Kaamoksen', model: 'peikko', wit: 0.4 }, prisms: 8, tall: 2, shades: 2, gems: 4, head: 2, first: 1 },
-  { name: 'Revontulten mestari', goal: 'Mestari laskee siirtonsa etukäteen', foe: { name: 'Revontuli', gen: 'Revontulen', model: 'halla', wit: 0.7 }, prisms: 9, tall: 2, shades: 2, gems: 4, head: 0, first: 2 },
+  { name: 'Revontulten mestari', goal: 'Mestari laskee siirtonsa etukäteen', foe: { name: 'Revontuli', gen: 'Revontulen', model: 'halla', wit: 0.62 }, prisms: 9, tall: 2, shades: 2, gems: 4, head: 0, first: 2 },
 ];
 const DUO: LevelInfo = { name: 'Valon kaksintaistelu', goal: 'Sytyttäkää prismoja vuorotellen', foe: { name: 'Violetti', gen: 'Violetin', model: 'tytto', wit: 0 }, prisms: 7, tall: 2, shades: 1, gems: 4, head: 0, first: 1 };
 
@@ -159,7 +161,8 @@ class Net implements Run {
     private readonly level: number,
   ) {
     const { st, home, ui } = c;
-    this.lv = c.duo ? DUO : LEVELS[level];
+    const base = c.duo ? DUO : LEVELS[level];
+    this.lv = { ...base, foe: { ...base.foe, wit: base.foe.wit * (1 - c.ease) } };
     const { lv } = this;
     this.rnd = seeded(level * 53 + Math.round(home.floor.area * 83) + home.platforms.length * 3 + (c.duo ? 99 : 0));
     const gems = lv.gems ? pickSites(home, { min: lv.gems, max: lv.gems + 3, r: 0.07, gap: 0.95, floor: 2, isles: 0 }).filter((s) => s.kind !== 'isle') : [];
@@ -183,7 +186,7 @@ class Net implements Run {
       const rig = new Rig(st.toys, 'kristalli', '#bff4ff', 0.17);
       this.gemRigs.push({ rig, p: g });
     }
-    this.left = { 1: { prisma: lv.prisms, korkea: lv.tall, varjo: lv.shades }, 2: { prisma: lv.prisms, korkea: lv.tall, varjo: lv.shades } };
+    this.left = { 1: { prisma: lv.prisms, korkea: lv.tall, varjo: lv.shades }, 2: { prisma: lv.prisms - (lv.less ?? 0), korkea: lv.tall, varjo: lv.shades } };
     this.walker = { 1: new Puppet(st.toys, 'tonttu', '#e8432f', 0.12), 2: new Puppet(st.toys, lv.foe.model, COLOR[2], lv.foe.model === 'peikko' ? 0.1 : 0.12) };
     const door = this.spots.filter((s) => s.y < 0.02);
     const eye = st.eye;

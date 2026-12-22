@@ -30,6 +30,8 @@ export interface Ctx {
   home: Home;
   /** Kaksi pelaajaa samalla puhelimella. */
   duo: boolean;
+  /** Helpotus 0–0,6: huoneet ovat erilaisia, joten taso helpottuu, kun sille on hävitty monta kertaa peräkkäin. */
+  ease: number;
   /** Peli päättyi. */
   end(o: Outcome): void;
 }
@@ -51,6 +53,8 @@ export interface GameDef {
 interface Save {
   stars: number[];
   best: number[];
+  /** Tappiot peräkkäin joka tasolla. */
+  lost?: number[];
   seen?: boolean;
 }
 const KEY = (id: string) => `koti-${id}`;
@@ -63,6 +67,8 @@ export function load(id: string): Save {
   }
   return { stars: [], best: [] };
 }
+const EASE = 0.15;
+const easing = (id: string, level: number): number => Math.min(0.6, (load(id).lost?.[level] ?? 0) * EASE);
 const store = (id: string, s: Save) => localStorage.setItem(KEY(id), JSON.stringify(s));
 export const total = (id: string): number => load(id).stars.reduce((a, b) => a + (b || 0), 0);
 
@@ -179,7 +185,7 @@ export class Shell {
     snd.play(TUNES[g.tune] ?? null);
     let over!: (o: Outcome) => void;
     const result = new Promise<Outcome>((res) => (over = res));
-    const run = g.start({ st, ui, snd, home, duo, end: (o) => over(o) }, level);
+    const run = g.start({ st, ui, snd, home, duo, ease: duo ? 0 : easing(g.id, level), end: (o) => over(o) }, level);
     if (new URLSearchParams(location.search).has('manual')) Object.assign(window, { kotiRun: run });
     this.paused = false;
     let lost = 0;
@@ -225,6 +231,8 @@ export class Shell {
       s.stars[level] = Math.max(s.stars[level] ?? 0, r.stars);
       s.best[level] = Math.max(s.best[level] ?? 0, r.score ?? 0);
       for (let i = 0; i < level; i++) s.stars[i] ??= 0;
+      (s.lost ??= [])[level] = r.won ? 0 : (s.lost[level] ?? 0) + 1;
+      for (let i = 0; i < level; i++) s.lost[i] ??= 0;
       store(g.id, s);
     }
     await new Promise((res) => setTimeout(res, 1300));
@@ -268,6 +276,7 @@ export class Shell {
           duo ? null : big,
           h('p', o.text),
           o.rows?.length ? h('div.hk-table', ...o.rows.map(([a, b]) => h('div', a, h('b', b)))) : null,
+          duo || o.won ? null : h('p.hk-ease', 'Seuraava yritys on hieman helpompi.'),
           h('div.hk-row', this.btn('Valikkoon', 'soft', () => pick('menu')), more ? this.btn('Seuraava', '', () => pick('next'), 'next') : this.btn('Uudestaan', '', () => pick('again'), 'again')),
         ),
       );

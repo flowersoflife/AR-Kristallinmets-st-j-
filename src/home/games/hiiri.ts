@@ -171,7 +171,10 @@ class Heist implements Run {
     level: number,
   ) {
     const { st, home, ui } = c;
-    this.lv = c.duo ? DUO : LEVELS[level];
+    const base = c.duo ? DUO : LEVELS[level];
+    // Kapeassa huoneessa lyhdyt yltävät joka nurkkaan, joten kissat huomaavat siellä hitaammin.
+    const tight = Math.max(0.8, Math.min(1, home.floor.area / 12));
+    this.lv = { ...base, wit: base.wit * (1 - c.ease * 0.8) * tight };
     const { lv } = this;
     this.rnd = seeded(level * 71 + Math.round(home.floor.area * 91) + home.platforms.length * 5 + (c.duo ? 40 : 0));
     this.k = Math.max(0.72, Math.min(1.12, Math.sqrt(home.floor.area / 11)));
@@ -599,7 +602,7 @@ class Heist implements Run {
       }
       const s = this.safe || this.grace > 0 ? 0 : this.cones.sees(g.gaze, this.me);
       if (s > 0) {
-        g.alert += dt * (0.26 + 0.85 * s) * this.lv.wit * (this.v > 0.7 ? 1.25 : 1);
+        g.alert += dt * (0.26 + 0.85 * s) * this.lv.wit * (0.76 + 0.08 * this.hearts) * (this.v > 0.7 ? 1.25 : 1);
         g.seen = { x: this.me.x, y: this.me.y, z: this.me.z };
         if (g.alert > 0.36 && g.state !== 'notice' && g.state !== 'play') {
           g.state = 'notice';
