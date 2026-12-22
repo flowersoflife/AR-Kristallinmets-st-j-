@@ -3,7 +3,8 @@
 <title>Sisäpelien koepelaus</title>
 <script type="module">
 // Kehitystyökalu: avaa sisäpelin suoraan mallihuoneessa. ?huone=living&peli=liesi&manual
+// ?odota jättää käynnistyksen testille (esimerkiksi AR-jäljitelmälle).
 import { playHome } from '/src/home/index.ts';
 const q = new URLSearchParams(location.search);
-await playHome('free', q.get('peli') ?? undefined);
+if (!q.has('odota')) await playHome('free', q.get('peli') ?? undefined);
 </script>

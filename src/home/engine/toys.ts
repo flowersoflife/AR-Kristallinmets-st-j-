@@ -276,6 +276,8 @@ export class Toys {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
+    // Väritaulu syntyy vasta ensimmäisestä väristä, mutta varjostin tarvitsee sen heti ensimmäisellä ruudulla.
+    this.remove(this.add(Object.keys(data.head.parts)[0]));
   }
 
   private geometry(name: string): number {
