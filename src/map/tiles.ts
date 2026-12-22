@@ -27,6 +27,7 @@ export class TileLayer {
     /** Piirrettävän alueen säde pikseleinä keskipisteestä (kierretylle kartalle). */
     radiusPx?: number,
   ): void {
+    if (!(pxPerMeter > 0)) return; // kartta on piilossa tai nollan korkuinen
     const cosLat = Math.cos((center.lat * Math.PI) / 180);
     const wantMpp = 1 / pxPerMeter;
     const z = clamp(Math.round(Math.log2((EQUATOR_MPP * cosLat) / wantMpp)), 3, 19);

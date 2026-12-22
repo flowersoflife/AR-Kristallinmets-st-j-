@@ -166,7 +166,14 @@ export class Stage {
       const ms = now - this.last;
       this.last = now;
       this.adapt(ms);
-      this.step(Math.min(ms / 1000, 0.1));
+      try {
+        this.step(Math.min(ms / 1000, 0.1));
+      } catch (e) {
+        // Yksi virhe ei saa pysäyttää kuvaa: kerrotaan se ja jatketaan seuraavasta ruudusta.
+        console.error(e);
+        this.hud.toast(`Virhe pelissä: ${(e as Error).message}`, 3);
+        this.hud.endFrame();
+      }
     });
   }
 
@@ -182,6 +189,7 @@ export class Stage {
     this.camera.updateMatrixWorld(true);
     this.game.update(dt);
     if (this.ended) return;
+    this.checkSensor();
     this.hud.endFrame();
     if (render) this.view.renderer.render(this.scene, this.camera);
     this.updateMap(dt);
@@ -253,10 +261,18 @@ export class Stage {
       // Tähtäyspelit vaativat nopeampaa seurantaa kuin kristallinetsintä.
       this.view.updateOrientation(dt, 0.14, 0.4);
     } else {
+      o.update(dt); // käynnistää anturit uudelleen, jos niistä ei kuulu mitään
       this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
     }
     if (this.fix.yaw) this.camera.quaternion.premultiply(fixQ.setFromAxisAngle(UP, -this.fix.yaw));
     this.aim.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+  }
+
+  /** Kertoo pelaajalle, jos selain ei anna suuntatietoa, eikä jätä peliä jumiin selityksettä. */
+  private checkSensor(): void {
+    if (this.opts.indoor || this.t < 4) return;
+    if (this.opts.orientation.frozenS > 4)
+      this.hud.toast(`Suunta-anturi ei vastaa, käynnistetään uudelleen… (${this.opts.orientation.diag})`, 0.5);
   }
 
   private updatePlayer(dt: number): void {
@@ -423,6 +439,7 @@ export class Stage {
       c.font = `${10 * dpr}px system-ui`;
       c.textAlign = 'center';
       c.fillText('© OpenStreetMap', w / 2, w - 14 * dpr);
+      c.fillText(`${((h % 360) + 360) % 360 | 0}° · ${this.opts.orientation.diag}`, w / 2, w - 34 * dpr);
     }
     c.restore();
   }

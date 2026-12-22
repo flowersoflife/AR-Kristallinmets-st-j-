@@ -113,7 +113,7 @@ export default class VillageGame implements MiniGame {
         .sort((a, b) => a.d - b.d)
         .map((x) => x.b);
     }
-    for (const b of this.queue.splice(0, 6)) if (this.known.has(b.id) && !this.placed.has(b.id)) this.place(b);
+    for (const b of this.queue.splice(0, 6)) if (this.known.has(b.id) && !this.placed.has(b.id)) this.tryPlace(b);
     const p = { x: s.player.x, y: -s.player.z };
     for (const b of this.placed.values()) {
       const d = distToRing(p, b.ring);
@@ -195,6 +195,16 @@ export default class VillageGame implements MiniGame {
         this.remove(id);
       }
       this.known.set(b.id, b);
+    }
+  }
+
+  /** Yksi outo pohja kartassa ei saa kaataa koko kylää. */
+  private tryPlace(b: Building): void {
+    try {
+      this.place(b);
+    } catch (e) {
+      console.error('Rakennusta ei voitu tehdä', b.id, e);
+      this.known.delete(b.id);
     }
   }
 
