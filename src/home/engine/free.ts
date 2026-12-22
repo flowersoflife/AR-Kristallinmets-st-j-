@@ -19,6 +19,8 @@ export class FreeDriver implements Driver {
   pitch = -0.42;
   /** Kyykky laskee silmät tälle korkeudelle. */
   crouch = false;
+  /** Estää kävelemisen huonekalun läpi peleissä, joissa omalla paikalla on väliä. */
+  block: ((x: number, z: number) => boolean) | null = null;
   readonly room: THREE.Group;
   private readonly keys = new Set<string>();
   private readonly stick = { x: 0, y: 0 };
@@ -89,8 +91,12 @@ export class FreeDriver implements Driver {
     const f = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0) - this.stick.y;
     const s = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0) + this.stick.x;
     const v = 1.25 * (this.crouch || this.keys.has('ShiftLeft') ? 0.45 : 1);
-    this.pos.x += (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) * v * dt;
-    this.pos.z += (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) * v * dt;
+    const dx = (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) * v * dt;
+    const dz = (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) * v * dt;
+    // Este ohitetaan liukumalla sen reunaa pitkin.
+    const stuck = this.block?.(this.pos.x, this.pos.z);
+    if (stuck || !this.block?.(this.pos.x + dx, this.pos.z)) this.pos.x += dx;
+    if (stuck || !this.block?.(this.pos.x, this.pos.z + dz)) this.pos.z += dz;
     const xs = this.model.corners.map((p) => p.x);
     const zs = this.model.corners.map((p) => p.z);
     this.pos.x = Math.max(Math.min(...xs) + 0.2, Math.min(Math.max(...xs) - 0.2, this.pos.x));

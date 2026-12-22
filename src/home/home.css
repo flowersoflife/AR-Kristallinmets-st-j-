@@ -107,6 +107,18 @@
 .hk-cool { position: absolute; inset: 0; border-radius: 19px; background: rgba(43,29,46,.62); transform: scaleY(0); transform-origin: 50% 100%; pointer-events: none; }
 .hk-extra { position: absolute; z-index: 4; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 142px); display: flex; justify-content: center; gap: 12px; padding: 0 14px; pointer-events: none; }
 .hk-extra > * { pointer-events: auto; }
+/* Hiiviskelyn mittarit: näkyvyys, ääni ja kori */
+.hk-stealth { display: flex; align-items: center; gap: 5px; height: 46px; padding: 0 9px 0 6px; border-radius: 16px; background: var(--ink); box-shadow: 0 0 0 2.5px var(--cream), 0 5px 12px 2px rgba(20,8,24,.35); pointer-events: none; transition: box-shadow .15s; }
+.hk-stealth > .hk-pic { width: 34px; height: 34px; margin: -3px -2px; }
+.hk-stealth > i { width: min(56px, 13vw); height: 12px; border-radius: 7px; background: #ffffff26; overflow: hidden; }
+.hk-stealth > i u { display: block; height: 100%; border-radius: 7px; background: linear-gradient(90deg, #ffc23d, #ff4a2e); transform: scaleX(0); transform-origin: left; }
+.hk-stealth > i.ear u { background: linear-gradient(90deg, #7fe0c8, #ffc23d 75%, #ff4a2e); }
+.hk-stealth.seen { box-shadow: 0 0 0 3px #ff6a3a, 0 5px 12px 2px rgba(20,8,24,.35); }
+.hk-stealth.loud { box-shadow: 0 0 0 3px #ffc23d, 0 5px 12px 2px rgba(20,8,24,.35); }
+.hk-stealth.safe { box-shadow: 0 0 0 3px #7dffa6, 0 5px 12px 2px rgba(20,8,24,.35); }
+.hk-bag { display: flex; gap: 3px; margin-left: 4px; }
+.hk-bag > * { width: 31px; height: 31px; border-radius: 10px; background: #ffffff1c; object-fit: contain; }
+.hk-bag > .hk-pic { background: #ffffff40; animation: hk-bump .28s; }
 .hk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 56px; padding: 8px 24px; border-radius: 19px; background: linear-gradient(#ffd56b, var(--gold)); color: var(--ink); box-shadow: 0 0 0 3px var(--ink), 0 7px 0 2px var(--ink); font: 400 1.35rem/1.1 'Lilita One', sans-serif !important; transition: transform .08s, box-shadow .08s; }
 .hk-btn:active { transform: translateY(5px); box-shadow: 0 0 0 3px var(--ink), 0 2px 0 2px var(--ink); }
 .hk-btn.soft { background: linear-gradient(#fffdf6, var(--paper)); }
