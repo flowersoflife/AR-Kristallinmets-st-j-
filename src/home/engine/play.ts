@@ -111,3 +111,120 @@ export function seeded(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** Pelipaikka huoneessa: huonekalun päällä, lattialla tai ilmassa leijuvalla saarella. */
+export interface Site extends P3 {
+  r: number;
+  platform: Platform | null;
+  kind: 'thing' | 'floor' | 'isle';
+}
+/**
+ * Valitsee huoneen muodoista pelipaikat: ensin huonekalut, sitten lattia ja lopuksi leijuvat saaret,
+ * jotta peli toimii myös lähes tyhjässä huoneessa.
+ */
+export function pickSites(home: Home, o: { min: number; max: number; r: number; gap: number; floor?: number; isles?: number; low?: number }): Site[] {
+  const out: Site[] = [];
+  const far = (p: P3, gap: number): boolean => out.every((q) => Math.hypot(q.x - p.x, (q.y - p.y) * 0.9, q.z - p.z) > gap);
+  const add = (p: P3, r: number, platform: Platform | null, kind: Site['kind'], gap = o.gap): boolean => {
+    if (out.length >= o.max || !far(p, gap)) return false;
+    out.push({ x: p.x, y: p.y, z: p.z, r, platform, kind });
+    return true;
+  };
+  // Huonekalut: ensin yksi paikka joka pinnalle, sitten isoille toinen ja kolmas.
+  const tops = home.surfaces.filter((p) => p.y < Math.min(2.15, home.height - 0.3));
+  const lists = tops.map((p) => {
+    const big = home.spots(p, o.r, 4, o.gap - 2 * o.r);
+    return big.length ? big : home.spots(p, o.low ?? o.r * 0.7, 2, o.gap - 2 * o.r);
+  });
+  for (let k = 0; k < 4; k++) for (const l of lists) if (l[k]) add(l[k], l[k].r, l[k].platform, 'thing');
+  const floor = home.spots(home.floor, o.r, 14, Math.max(0.1, o.gap * 1.35 - 2 * o.r)).filter((s) => home.clearance(s.x, s.z) >= o.r);
+  let n = 0;
+  for (const s of floor) if (n < (o.floor ?? 3) && add(s, o.r, home.floor, 'floor', o.gap * 1.1)) n++;
+  // Leijuvat saaret korkeuseroiksi, jos huonekaluja on vähän.
+  const high = out.filter((s) => s.y > 0.7).length;
+  let isles = Math.max(o.min - out.length, Math.min(o.isles ?? 2, 3 - high));
+  const cells = home.floor.cells.filter((c) => home.clear[c] > 0.3).sort((a, b) => home.clear[b] - home.clear[a]);
+  for (let step = 0; step < 3 && isles > 0; step++) {
+    for (let i = 0; i < cells.length && isles > 0; i += 7) {
+      const p = home.at(cells[i]);
+      const y = 0.75 + ((isles * 0.37 + i * 0.013) % 0.75);
+      if (add({ x: p.x, y: Math.min(home.height - 0.8, y), z: p.z }, o.r * 1.1, null, 'isle', o.gap * (1.15 - step * 0.2))) isles--;
+    }
+  }
+  // Pienessä huoneessa tyydytään tiheämpään.
+  if (out.length < o.min) for (const s of home.spots(home.floor, o.r, 20, 0.12)) if (out.length < o.min) add(s, o.r, home.floor, 'floor', o.gap * 0.75);
+  return out;
+}
+
+/** Kaari kahden paikan välillä niin, ettei se kulje huonekalujen läpi. */
+export class Arc {
+  readonly len: number;
+  private c: THREE.Vector3;
+  constructor(
+    readonly a: THREE.Vector3,
+    readonly b: THREE.Vector3,
+    home: Home,
+    lift = 0.12,
+  ) {
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const flat = Math.hypot(b.x - a.x, b.z - a.z);
+    const top = Math.max(a.y, b.y) + lift + flat * 0.12;
+    // Kaari kiertää esteen ylhäältä tai huoneen keskustan puolelta, esimerkiksi hyllylevyjen edestä.
+    const l0 = Math.hypot(mid.x, mid.z) || 1;
+    const inn = { x: -mid.x / l0, z: -mid.z / l0 };
+    const max = home.height * 2 - 0.24 - (a.y + b.y) / 2;
+    this.c = mid.clone().setY(Math.min(max, top));
+    let best = 1e9;
+    let pick = this.c.clone();
+    search: for (const side of [0, 0.35, 0.7, 1.05]) {
+      for (const up of side ? [-0.5, 0, 0.3, 0.7] : [0, 0.25, 0.55, 0.9]) {
+        const y = up < 0 ? (a.y + b.y) / 2 : top + up;
+        this.c.set(mid.x + inn.x * side, Math.min(max, y), mid.z + inn.z * side);
+        const n = this.blocked(home);
+        const cost = n * 10 + side + Math.max(0, up);
+        if (cost < best) {
+          best = cost;
+          pick = this.c.clone();
+          if (!n) break search;
+        }
+      }
+    }
+    this.c.copy(pick);
+    let l = 0;
+    const p = new THREE.Vector3().copy(a);
+    const q = new THREE.Vector3();
+    for (let i = 1; i <= 16; i++) {
+      this.at(i / 16, q);
+      l += p.distanceTo(q);
+      p.copy(q);
+    }
+    this.len = l;
+  }
+  /** Kuinka moni kohta kaaresta osuu huonekaluun tai seinän taakse. */
+  private blocked(home: Home): number {
+    const p = new THREE.Vector3();
+    let n = 0;
+    for (let i = 3; i < 22; i++) {
+      this.at(i / 24, p);
+      if (!home.inside(p) || home.isSolid(p.x, p.y, p.z) || home.isSolid(p.x, p.y - 0.06, p.z)) n++;
+    }
+    return n;
+  }
+  at(t: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const u = 1 - t;
+    return out.set(
+      u * u * this.a.x + 2 * u * t * this.c.x + t * t * this.b.x,
+      u * u * this.a.y + 2 * u * t * this.c.y + t * t * this.b.y,
+      u * u * this.a.z + 2 * u * t * this.c.z + t * t * this.b.z,
+    );
+  }
+  /** Kulkusuunta (derivaatta). */
+  dir(t: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const u = 1 - t;
+    return out.set(
+      2 * u * (this.c.x - this.a.x) + 2 * t * (this.b.x - this.c.x),
+      2 * u * (this.c.y - this.a.y) + 2 * t * (this.b.y - this.c.y),
+      2 * u * (this.c.z - this.a.z) + 2 * t * (this.b.z - this.c.z),
+    );
+  }
+}

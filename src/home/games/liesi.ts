@@ -6,6 +6,7 @@ import { Outside } from '../engine/outside';
 import { Coach, FloorMask, dist2, lob, pickSpot, seeded } from '../engine/play';
 import { Puppet, Rig } from '../engine/puppet';
 import { MOODS, type Touch } from '../engine/stage';
+import { Look } from '../engine/toys';
 import { h, icon } from '../engine/ui';
 import type { Ctx, GameDef, Outcome, Run } from '../kit';
 import type { Platform } from '../scan/home';
@@ -25,7 +26,7 @@ const MOBS: Record<Mob, MobInfo> = {
   hiisi: { hp: 3, speed: 0.17, dmg: 1, size: 0.17, pay: 8, tint: '#7fa24a' },
   halla: { hp: 2, speed: 0.31, dmg: 1, size: 0.17, pay: 8, tint: '#bfe6ff' },
   kiipija: { hp: 4, speed: 0.2, dmg: 1, size: 0.17, pay: 11, tint: '#a06ad0' },
-  peikko: { hp: 15, speed: 0.105, dmg: 4, size: 0.2, pay: 28, tint: '#6f8f9f' },
+  peikko: { hp: 13, speed: 0.105, dmg: 2, size: 0.2, pay: 28, tint: '#6f8f9f' },
 };
 const TOWERS: Record<Kind, { name: string; pic: string; cost: number; r: number; tint: string }> = {
   jousi: { name: 'Jousi', pic: 'jousi', cost: 50, r: 0.07, tint: '#d8372b' },
@@ -61,9 +62,9 @@ interface Night {
 }
 const NIGHTS: Night[] = [
   { name: 'Ensimmäinen koputus', goal: 'Torju kaksi hyökkäystä', coins: 110, tools: ['jousi'], hard: 1, waves: [{ doors: 1, mobs: [['hiisi', 5]], gap: 2.6 }, { doors: 1, mobs: [['hiisi', 8]], gap: 1.9 }] },
-  { name: 'Kylmä veto', goal: 'Nopeat hallat tulevat kahdesta seinästä', coins: 120, tools: ['jousi', 'tykki'], hard: 1, waves: [{ doors: 1, mobs: [['hiisi', 5], ['halla', 3]], gap: 2 }, { doors: 1, mobs: [['halla', 7]], gap: 1.5 }, { doors: 1, mobs: [['hiisi', 7], ['halla', 6]], gap: 1.35 }] },
-  { name: 'Köysien yö', goal: 'Kiipijät hyökkäävät hyllyille puolustajien kimppuun', coins: 140, tools: ['jousi', 'tykki', 'muurari'], hard: 1.1, waves: [{ doors: 1, mobs: [['kiipija', 4], ['hiisi', 4]], gap: 1.8 }, { doors: 1, mobs: [['halla', 6], ['kiipija', 4]], gap: 1.5 }, { doors: 2, mobs: [['hiisi', 9], ['kiipija', 6]], gap: 1.15 }] },
-  { name: 'Peikkojen marssi', goal: 'Kilpi torjuu lumipallot edestä', coins: 160, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.15, waves: [{ doors: 1, mobs: [['peikko', 1], ['hiisi', 5]], gap: 1.9 }, { doors: 1, mobs: [['halla', 7], ['kiipija', 4]], gap: 1.35 }, { doors: 1, mobs: [['peikko', 2], ['hiisi', 7]], gap: 1.4 }, { doors: 1, mobs: [['peikko', 3], ['halla', 6], ['kiipija', 5]], gap: 1.15 }] },
+  { name: 'Kylmä veto', goal: 'Nopeat hallat tulevat kahdesta seinästä', coins: 120, tools: ['jousi', 'tykki'], hard: 1.1, waves: [{ doors: 1, mobs: [['hiisi', 6], ['halla', 3]], gap: 1.8 }, { doors: 1, mobs: [['halla', 9]], gap: 1.25 }, { doors: 2, mobs: [['hiisi', 9], ['halla', 8]], gap: 1.05 }] },
+  { name: 'Köysien yö', goal: 'Kiipijät hyökkäävät hyllyille puolustajien kimppuun', coins: 140, tools: ['jousi', 'tykki', 'muurari'], hard: 1.2, waves: [{ doors: 1, mobs: [['kiipija', 4], ['hiisi', 6]], gap: 1.6 }, { doors: 1, mobs: [['halla', 8], ['kiipija', 5]], gap: 1.25 }, { doors: 2, mobs: [['hiisi', 11], ['kiipija', 7], ['halla', 4]], gap: 0.95 }] },
+  { name: 'Peikkojen marssi', goal: 'Kilpi torjuu lumipallot edestä', coins: 160, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.15, waves: [{ doors: 1, mobs: [['hiisi', 6], ['peikko', 1]], gap: 1.8 }, { doors: 1, mobs: [['halla', 8], ['kiipija', 4]], gap: 1.3 }, { doors: 1, mobs: [['hiisi', 8], ['peikko', 2]], gap: 1.4 }, { doors: 1, mobs: [['halla', 6], ['peikko', 3], ['kiipija', 5]], gap: 1.2 }] },
   { name: 'Jättiläinen', goal: 'Joku iso kurkistaa seinän läpi. Osu silmään!', coins: 190, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.2, waves: [{ doors: 1, mobs: [['hiisi', 8], ['halla', 4]], gap: 1.4 }, { doors: 1, mobs: [['hiisi', 6]], gap: 3.2, boss: true }] },
   { name: 'Loputon yö', goal: 'Kuinka monta aaltoa kestät?', coins: 160, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1, waves: [] },
 ];
@@ -86,6 +87,8 @@ interface Entry {
   land: P2;
   path: P2[];
   len: number;
+  /** Montako katselupaikkaa näkee reiän (jättiläistä varten). */
+  seen?: number;
 }
 interface Door {
   e: Entry;
@@ -98,6 +101,8 @@ interface Door {
   gap: number;
   /** Tiiliä vielä putoamatta avausanimaatiossa. */
   drop: number;
+  /** Sekunnit, jotka muurari on jo voittanut tältä ovelta. */
+  held: number;
 }
 type FoeState = 'wait' | 'enter' | 'fall' | 'walk' | 'hit' | 'rope' | 'top' | 'die';
 interface Foe {
@@ -157,6 +162,10 @@ interface Boss {
   reach: number;
   look: number;
   rounds: number;
+  /** Osumat käteen tällä kurotuksella. */
+  slaps: number;
+  /** Käden vetäydyttyä jättiläinen jää samalle reiälle. */
+  stay: boolean;
 }
 
 const G = 3.2;
@@ -201,7 +210,12 @@ class Siege implements Run {
   private readonly startBtn: HTMLButtonElement;
   private readonly drifts: { id: number; t: number; m: THREE.Matrix4 }[] = [];
   private flame = 1;
+  private told = false;
+  private handFlash = 0;
+  private eyeFlash = 0;
   private shots = 0;
+  /** Vauhdin tasaus: lyhyiden reittien huoneessa viholliset kulkevat hitaammin. */
+  private pace = 1;
   private readonly isEndless: boolean;
 
   constructor(
@@ -224,6 +238,9 @@ class Siege implements Run {
     this.hearth.pos.set(this.at.x, 0, this.at.z);
     this.hearth.yaw = Math.atan2(st.eye.x - this.at.x, st.eye.z - this.at.z);
     this.entries = this.findEntries();
+    const far = this.entries.map((e) => e.len).sort((a, b) => b - a).slice(0, Math.max(3, Math.ceil(this.entries.length / 2)));
+    const mean = far.reduce((a, b) => a + b, 0) / Math.max(1, far.length);
+    this.pace = Math.max(0.68, Math.min(1.12, mean / 2.5));
     ui.setTools(this.night.tools.map((k) => ({ id: k, pic: TOWERS[k].pic, name: TOWERS[k].name, cost: TOWERS[k].cost })));
     ui.onTool = (id) => this.pickTool(id as Kind);
     this.startBtn = ui.button('hk-btn.accent', icon('bolt'), 'Aloita yö');
@@ -284,18 +301,32 @@ class Siege implements Run {
     return out;
   }
   /** Uusi murtokohta: kaukana liedestä ja muista rei'istä. */
-  private chooseEntry(first: boolean): Entry | null {
-    const { st } = this.c;
+  private chooseEntry(first: boolean, wide = false): Entry | null {
+    const { st, home } = this.c;
     let best: Entry | null = null;
     let score = -1e9;
     for (const e of this.entries) {
       if (e.len < 0.8) continue;
       const p = this.c.home.wallPoint(e.wall, e.u, 0);
       const near = Math.min(9, ...this.doors.map((d) => dist2(p, this.c.home.wallPoint(d.e.wall, d.e.u, 0))));
-      if (near < 0.75) continue;
+      if (near < (wide ? 0.95 : 0.75)) continue;
+      if (wide) {
+        // Jättiläisen silmän pitää näkyä seisovalle pelaajalle.
+        const eye = home.wallPoint(e.wall, e.u, e.v0 + 0.45, 0.03);
+        const l = home.wallLength(e.wall);
+        if (e.u < 0.55 || e.u > l - 0.55) continue;
+        let seen = 0;
+        for (const side of [-0.6, 0, 0.6]) {
+          const q = home.wallPoint(e.wall, Math.max(0.1, Math.min(l - 0.1, e.u + side)), 1.45, 1.35);
+          if (home.inside(q) && home.los(q, eye, 0.05)) seen++;
+        }
+        if (!seen) continue;
+        e.seen = seen;
+      }
       const view = st.gaze.x * (p.x - st.eye.x) + st.gaze.z * (p.z - st.eye.z);
       let v = Math.min(3.2, e.len) + Math.min(2.5, near) * 0.5 + this.rnd() * 1.6 - (e.v0 > 0 ? 0.7 : 0);
       if (first) v += view > 0.3 ? 1.5 : 0;
+      if (wide) v += (e.seen ?? 0) * 0.8;
       if (v > score) {
         score = v;
         best = e;
@@ -504,7 +535,7 @@ class Siege implements Run {
   private status(): void {
     const { ui } = this.c;
     ui.chip('hp', 'heart', Math.ceil(this.hp), { color: '#ff5a4a', bar: this.hp / this.maxHp, hot: this.hp <= 5 });
-    ui.chip('coins', '@kipina', this.coins, { color: '#ffd75e' });
+    ui.chip('coins', 'spark', this.coins, { color: '#ffd75e' });
     const n = this.night.waves.length;
     ui.chip('wave', 'flag', this.isEndless ? `${Math.max(1, this.wave + 1)}` : `${Math.max(1, this.wave + 1)}/${n}`, { color: '#8fd0ff' });
     for (const k of this.night.tools) ui.tool(k, { on: this.tool === k, can: this.coins >= TOWERS[k].cost });
@@ -532,7 +563,7 @@ class Siege implements Run {
     }
     const use: Door[] = this.doors.filter((d) => d.state === 'open').slice(-2);
     for (let i = 0; i < w.doors && this.doors.length < 7; i++) {
-      const e = this.chooseEntry(this.wave === 0 && i === 0);
+      const e = (w.boss ? this.chooseEntry(false, true) : null) ?? this.chooseEntry(this.wave === 0 && i === 0);
       if (!e) break;
       use.push(this.knock(e, 9.5 + i * 2.5));
     }
@@ -554,9 +585,8 @@ class Siege implements Run {
     this.status();
   }
   private knock(e: Entry, span: number): Door {
-    const big = false;
-    const b = this.works.plan(e.wall, e.u, e.v0, DOOR_W * (big ? 1.5 : 1), Math.min(DOOR_H, this.c.home.height - e.v0 - 0.2));
-    const d: Door = { e, b, state: 'knock', t: 0, span, next: 0, queue: [], gap: 2, drop: 0 };
+    const b = this.works.plan(e.wall, e.u, e.v0, DOOR_W, Math.min(DOOR_H, this.c.home.height - e.v0 - 0.2));
+    const d: Door = { e, b, state: 'knock', t: 0, span, next: 0, queue: [], gap: 2, drop: 0, held: 0 };
     this.doors.push(d);
     return d;
   }
@@ -691,7 +721,7 @@ class Siege implements Run {
     return this.c.home.clearance(o.x, o.z) > 0.05 ? o : q;
   }
   private updateFoes(dt: number): void {
-    const { st, home, snd, ui } = this.c;
+    const { st, home, snd } = this.c;
     for (let i = this.foes.length - 1; i >= 0; i--) {
       const f = this.foes[i];
       const info = MOBS[f.kind];
@@ -710,7 +740,7 @@ class Siege implements Run {
         }
         continue;
       }
-      let v = info.speed * (f.slow > 0 ? 0.45 : 1);
+      const v = info.speed * this.pace * (f.slow > 0 ? 0.45 : 1);
       if (f.stun > 0) {
         f.p.mode = 'stun';
         f.p.speed = 0;
@@ -771,7 +801,9 @@ class Siege implements Run {
             f.state = 'hit';
             break;
           }
-          if (this.step(f, this.waypoint(f), v, dt)) {
+          const to = this.waypoint(f);
+          // Tungoksessa riittää päästä pisteen viereen.
+          if (this.step(f, to, v, dt) || dist2(p, to) < (f.i === f.path.length - 1 ? 0.1 : 0.04)) {
             if (f.i < f.path.length - 1) f.i++;
             else if (f.prey) this.climb(f);
             else f.state = 'hit';
@@ -817,7 +849,7 @@ class Siege implements Run {
           f.p.face = Math.atan2(to.x - p.x, to.z - p.z);
           f.cool -= dt * (f.slow > 0 ? 0.5 : 1);
           if (f.cool <= 0) {
-            f.cool = f.kind === 'peikko' ? 2.1 : 1.35;
+            f.cool = f.kind === 'peikko' ? 2.2 : 1.35;
             f.p.play('hit', undefined, () => (w ? this.hitTower(w) : this.hitHearth(info.dmg)));
           }
           break;
@@ -843,8 +875,6 @@ class Siege implements Run {
       }
       f.p.update(dt);
       this.bar(f);
-      void ui;
-      v = 0;
     }
   }
   private bar(f: Foe): void {
@@ -970,9 +1000,10 @@ class Siege implements Run {
     const to = new THREE.Vector3();
     if (f) {
       const dist = from.distanceTo(f.p.pos);
-      const lead = (dist / 6.5) * (f.state === 'walk' || f.state === 'enter' ? MOBS[f.kind].speed : 0);
+      const lead = (dist / 6.5) * (f.state === 'walk' || f.state === 'enter' ? MOBS[f.kind].speed * this.pace : 0);
       to.set(f.p.pos.x + Math.sin(f.p.face) * lead, f.p.pos.y + f.p.height * 0.55, f.p.pos.z + Math.cos(f.p.face) * lead);
     } else if (this.boss && this.eyeHit(o, d)) to.copy(this.boss.eye.pos);
+    else if (this.boss && this.boss.state === 'reach' && near(o, d, this.boss.hand.pos) < 0.26) to.copy(this.boss.hand.pos);
     else {
       const hit = home.cast(o, d, 9);
       const through = hit && hit.kind === 'wall' && this.works.isHole(hit.wall, hit.point);
@@ -997,8 +1028,12 @@ class Siege implements Run {
     if (f.kind === 'peikko') {
       const a = Math.atan2(from.x - f.p.pos.x, from.z - f.p.pos.z) - f.p.yaw;
       if (Math.cos(a) > 0.35 && f.stun <= 0) {
-        dmg *= 0.34;
-        if (Math.random() < 0.4) ui.pop({ x: f.p.pos.x, y: f.p.pos.y + f.p.height, z: f.p.pos.z }, 'Kilpi!', 'ice');
+        dmg *= 0.5;
+        if (Math.random() < 0.35) ui.pop({ x: f.p.pos.x, y: f.p.pos.y + f.p.height, z: f.p.pos.z }, 'Kilpi!', 'ice');
+        if (!this.told) {
+          this.told = true;
+          ui.say('Kilpi torjuu puolet edestä. Kierrä peikon taakse ja heitä selkään!', 4, 'peikko');
+        }
       }
     }
     f.hp -= dmg;
@@ -1081,6 +1116,16 @@ class Siege implements Run {
           dead = true;
           break;
         }
+        if (bo && bo.state === 'reach' && bo.reach > 0.2 && b.p.distanceTo(bo.hand.pos) < 0.24) {
+          bo.slaps++;
+          bo.t = Math.max(0.2, bo.t - 0.35);
+          bo.hand.look(Look.Flash, 0.8);
+          this.handFlash = 0.12;
+          this.splat(b.p, 0.9);
+          snd.sfx('thud', 0.7, 0.8);
+          dead = true;
+          break;
+        }
         const now = home.inside(b.p);
         if (was && !now) {
           const w = nearestWall(home.corners, b.p);
@@ -1146,7 +1191,7 @@ class Siege implements Run {
     return best;
   }
   private updateTowers(dt: number): void {
-    const { st, snd, home, ui } = this.c;
+    const { st, snd } = this.c;
     for (const w of this.towers) {
       w.born += dt;
       const pop = w.born < 0.3 ? 0.55 + 0.6 * Math.sin((w.born / 0.3) * 1.9) : 1;
@@ -1189,7 +1234,7 @@ class Siege implements Run {
               const y = w.aim;
               const from = new THREE.Vector3(w.at.x + Math.sin(y) * 0.09, w.at.y + 0.1, w.at.z + Math.cos(y) * 0.09);
               const time = 0.45 + dist2(from, f.p.pos) * 0.22;
-              const lead = MOBS[f.kind].speed * (f.slow > 0 ? 0.45 : 1) * (f.state === 'walk' ? time : 0);
+              const lead = MOBS[f.kind].speed * this.pace * (f.slow > 0 ? 0.45 : 1) * (f.state === 'walk' ? time : 0);
               const to = { x: f.p.pos.x + Math.sin(f.p.face) * lead, y: f.p.pos.y + 0.05, z: f.p.pos.z + Math.cos(f.p.face) * lead };
               this.balls.push({ id: st.toys.add('lumipallo'), p: from, v: lob(from, to, time, G), kind: 'tykki', dmg: 1.6 + 0.8 * (w.lvl - 1), t: 0, foe: null });
               snd.sfx('cannon', 0.55);
@@ -1215,7 +1260,10 @@ class Siege implements Run {
             w.aim = Math.atan2(p.x - w.at.x, p.z - w.at.z);
             w.body!.play('throw', 0.5, () => {
               const to = d.state === 'open' ? this.works.repair(d.b, 1) : p;
-              if (d.state === 'knock') d.t = Math.max(0, d.t - 1.1);
+              if (d.state === 'knock' && d.held < 5 && this.boss?.door !== d) {
+                d.t = Math.max(0, d.t - 1.1);
+                d.held += 1.1;
+              }
               if (!to) return;
               this.bricks.push({ id: st.toys.add('tiili0'), a: w.body!.hand('R'), b: new THREE.Vector3(to.x, to.y, to.z), t: 0 });
             });
@@ -1243,8 +1291,6 @@ class Siege implements Run {
       if (w.lvl > 1 || w === this.picked) for (let k = 0; k < w.lvl; k++) st.fx.mark(Fig.Star, { x: w.at.x + (k - (w.lvl - 1) / 2) * 0.03, y: w.at.y + (w.kind === 'kello' ? 0.25 : 0.2), z: w.at.z }, 0.017, '#ffd23d', 1, 0.4);
       if (w === this.picked) st.fx.ring({ x: w.at.x, y: w.at.y, z: w.at.z }, 0.1, '#ffc23d', { dash: 12, spin: 0.08, width: 0.16 });
     }
-    void home;
-    void ui;
   }
   private readonly waves: { p: P3; r: number; t: number }[] = [];
   private readonly bricks: { id: number; a: THREE.Vector3; b: THREE.Vector3; t: number }[] = [];
@@ -1255,14 +1301,15 @@ class Siege implements Run {
     d.b = this.works.plan(d.e.wall, d.e.u, Math.max(0, d.e.v0), 0.92, Math.min(0.95, home.height - d.e.v0 - 0.2));
     d.span = 11;
     const max = Math.round(this.isEndless ? 18 + this.wave * 2 : 24);
-    this.boss = { door: d, eye: new Rig(st.toys, 'silma', '#ffffff', 0.62), hand: new Rig(st.toys, 'koura', '#7fa0b8', 0.62), hp: max, max, state: 'gone', t: 0, open: 0, reach: 0, look: 0, rounds: 0 };
+    this.boss = { door: d, eye: new Rig(st.toys, 'silma', '#ffffff', 0.62), hand: new Rig(st.toys, 'koura', '#7fa0b8', 0.62), hp: max, max, state: 'gone', t: 0, open: 0, reach: 0, look: 0, rounds: 0, slaps: 0, stay: false };
     this.boss.eye.visible = this.boss.hand.visible = false;
   }
   private hitBoss(dmg: number, p: THREE.Vector3): void {
     const b = this.boss!;
     const { snd, ui, st } = this.c;
     b.hp -= dmg;
-    b.eye.look(2, 0.9);
+    b.eye.look(Look.Flash, 0.9);
+    this.eyeFlash = 0.14;
     snd.sfx('thud', 0.9);
     ui.pop(p, `-${dmg < 1.2 ? 1 : 2}`, 'gold');
     st.shake = 0.4;
@@ -1297,6 +1344,11 @@ class Siege implements Run {
     let open = 0;
     let reach = 0;
     if (b.state === 'gone') {
+      if (d.state === 'shut') {
+        d.state = 'knock';
+        d.t = 0;
+        d.span = 6;
+      }
       if (d.state === 'open' && d.drop <= 0 && d.t > 1.4) {
         b.state = 'peek';
         b.t = 0;
@@ -1308,12 +1360,20 @@ class Siege implements Run {
       if (b.t > 7) {
         b.state = 'reach';
         b.t = 0;
+        b.slaps = 0;
         snd.sfx('laugh', 1, 0.6);
         ui.say('Käsi tulee! Lyö sormia lumipalloilla.', 2.6, 'silma');
       }
     } else if (b.state === 'reach') {
-      // Käsi kurottaa liettä kohti; osumat hidastavat sitä.
-      reach = Math.min(1, b.t / 2.6);
+      // Käsi kurottaa liettä kohti; osumat työntävät sitä takaisin.
+      reach = Math.min(1, Math.max(0, b.t) / 2.6);
+      if (b.slaps >= 5) {
+        b.state = 'hurt';
+        b.t = 0;
+        b.stay = true;
+        snd.sfx('roar', 0.9, 1.3);
+        ui.title('Käsi vetäytyy!', '', 'good');
+      }
       if (b.t > 2.6) {
         b.state = 'slam';
         b.t = 0;
@@ -1330,8 +1390,12 @@ class Siege implements Run {
         b.t = 0;
       }
     } else if (b.state === 'hurt') {
-      if (b.t > 0.9) {
-        const e = this.chooseEntry(false);
+      if (b.t > 0.9 && b.stay) {
+        b.stay = false;
+        b.state = 'peek';
+        b.t = 0;
+      } else if (b.t > 0.9) {
+        const e = this.chooseEntry(false, true) ?? this.chooseEntry(false);
         if (e && this.doors.length < 9) {
           const nd = this.knock(e, 7);
           nd.b = this.works.plan(e.wall, e.u, e.v0, 0.92, Math.min(0.95, home.height - e.v0 - 0.2));
@@ -1366,7 +1430,6 @@ class Siege implements Run {
       b.eye.joint('lidT')!.rot.x = -1.05 * b.open;
       b.eye.joint('lidB')!.rot.x = 0.8 * b.open;
       b.eye.write();
-      b.eye.look(1, 0);
       st.fx.bar({ x: c.x + n.x * 0.45, y: Math.min(home.height - 0.1, c.y + 0.62), z: c.z + n.z * 0.45 }, 0.55, b.hp / b.max, '#ff5a4a', 0.022);
       st.lamp({ x: c.x + n.x * 0.4, y: c.y, z: c.z + n.z * 0.4 }, '#9fc4ff', 1.2, 1.1);
     } else b.eye.write();
@@ -1387,6 +1450,8 @@ class Siege implements Run {
       }
       b.hand.joint('ta')!.rot.y = -curl * 0.6;
     }
+    if (this.handFlash > 0 && (this.handFlash -= dt) <= 0) b.hand.look(Look.Plain, 0);
+    if (this.eyeFlash > 0 && (this.eyeFlash -= dt) <= 0) b.eye.look(Look.Plain, 0);
     b.hand.write();
   }
 
@@ -1425,7 +1490,7 @@ class Siege implements Run {
 
   // ---- Ruutu ----
   update(dt: number): void {
-    const { st, home, snd, ui } = this.c;
+    const { st, snd, ui } = this.c;
     this.t += dt;
     this.cool = Math.max(0, this.cool - dt);
     this.hurt = Math.max(0, this.hurt - dt * 1.4);
@@ -1452,7 +1517,7 @@ class Siege implements Run {
           g.rig.update(dt);
         } else {
           g.rig.yaw = yaw;
-          g.rig.look(5, 0.5);
+          g.rig.look(Look.Ghost, 0.5);
           g.rig.write();
         }
         st.fx.ring(at, 0.085, c, { width: 0.2, fill: 0.3 });
@@ -1519,7 +1584,6 @@ class Siege implements Run {
     }
     this.drawHearth(dt);
     this.flow(dt);
-    void home;
   }
   private drawHearth(dt: number): void {
     const { st } = this.c;
@@ -1571,17 +1635,16 @@ class Siege implements Run {
   }
   private go: HTMLButtonElement | null = null;
 
-  /** Testipelaaja: rakentaa parhaille paikoille ja heittää lumipalloja. skill 0–1. */
+  /** Testipelaaja: rakentaa hyville paikoille ja heittää lumipalloja ihmisen tahtiin. skill 0–1. */
   bot(dt: number, skill = 0.6): void {
     const { home } = this.c;
     this.botT -= dt;
-    if (this.phase === 'prep' && this.coins < 50) this.nextWave();
     if (this.botT <= 0) {
-      this.botT = 0.7;
-      const want: Kind[] = this.night.tools.includes('tykki') ? ['jousi', 'tykki', 'jousi', 'jousi', 'kello', 'muurari', 'tykki', 'jousi'] : ['jousi'];
-      const k = want[this.towers.length % want.length];
-      const kind = this.night.tools.includes(k) ? k : 'jousi';
-      if (this.towers.length < 8 && this.coins >= TOWERS[kind].cost) {
+      this.botT = 1.4 - 0.7 * skill;
+      const want: Kind[] = ['jousi', 'tykki', 'jousi', 'kello', 'jousi', 'muurari', 'tykki', 'jousi'];
+      const wish = want[this.towers.length % want.length];
+      const kind = this.night.tools.includes(wish) ? wish : 'jousi';
+      if (this.towers.length < 4 + 4 * skill && this.coins >= TOWERS[kind].cost) {
         let best: { at: P3; pl: Platform } | null = null;
         let score = 0;
         for (const pl of home.platforms) {
@@ -1590,7 +1653,7 @@ class Siege implements Run {
             let n = 0;
             const r = rangeOf(kind, s.y, 1);
             for (const e of this.entries.filter((_, i) => i % 3 === 0)) for (const q of e.path) if (dist2(q, s) < r && home.los({ x: s.x, y: s.y + 0.12, z: s.z }, { x: q.x, y: 0.08, z: q.z })) n++;
-            n *= 0.6 + 0.4 * Math.random() * (2 - skill);
+            n *= skill + (1 - skill) * 2 * Math.random();
             if (n > score) {
               score = n;
               best = { at: { x: s.x, y: s.y, z: s.z }, pl };
@@ -1601,29 +1664,33 @@ class Siege implements Run {
           this.coins -= TOWERS[kind].cost;
           this.addTower(kind, best.at, best.pl);
         }
-      } else if (this.towers.length >= 5) {
+      } else if (this.towers.length >= 3) {
         const w = this.towers.filter((x) => x.lvl < MAX_LVL).sort((a, b) => a.lvl - b.lvl)[0];
         if (w && this.coins >= this.upCost(w)) this.upgrade(w);
       }
-      if (this.phase === 'prep' && this.coins < 50) this.nextWave();
+      if (this.phase === 'prep' && this.coins < TOWERS[kind].cost) this.nextWave();
     }
     this.throwT -= dt;
-    if (this.throwT <= 0) {
-      this.throwT = 1.1 - 0.7 * skill;
-      const f = this.foes.filter((x) => x.state !== 'die').sort((a, b) => dist2(a.p.pos, this.at) - dist2(b.p.pos, this.at))[0];
-      const eye = new THREE.Vector3(this.at.x + 0.9, 1.4, this.at.z + 0.6);
-      const aim = f ? f.p.pos.clone().setY(f.p.pos.y + 0.08) : this.boss && this.boss.open > 0.4 ? this.boss.eye.pos.clone() : null;
-      if (aim) {
-        aim.x += (Math.random() - 0.5) * 0.3 * (1 - skill);
-        aim.z += (Math.random() - 0.5) * 0.3 * (1 - skill);
-        this.throwBall(eye, aim.sub(eye).normalize());
-      }
-    }
+    if (this.throwT > 0) return;
+    this.throwT = 1.5 - 0.9 * skill;
+    const foe = this.foes.filter((x) => x.state !== 'die').sort((a, b) => dist2(a.p.pos, this.at) - dist2(b.p.pos, this.at))[0];
+    const b = this.boss;
+    const aim = b?.state === 'reach' ? b.hand.pos.clone() : b && b.open > 0.4 && (!foe || Math.random() < 0.6) ? b.eye.pos.clone() : foe ? foe.p.pos.clone().setY(foe.p.pos.y + 0.08) : null;
+    if (!aim) return;
+    // Pelaaja kävelee kohteen lähelle näköyhteyden päähän.
+    const n = b && aim.equals(b.eye.pos) ? home.wallNormal(b.door.e.wall) : { x: this.at.x - aim.x, z: this.at.z - aim.z };
+    const l = Math.hypot(n.x, n.z) || 1;
+    const eye = new THREE.Vector3(aim.x + (n.x / l) * 1.5, 1.4, aim.z + (n.z / l) * 1.5);
+    if (!home.inside(eye)) eye.set(this.at.x, 1.4, this.at.z);
+    const miss = Math.random() < 0.45 * (1 - skill) ? 0.7 : 0.05;
+    aim.x += (Math.random() - 0.5) * miss;
+    aim.z += (Math.random() - 0.5) * miss;
+    this.throwBall(eye, aim.sub(eye).normalize());
   }
   private botT = 0;
   private throwT = 0;
   get info(): object {
-    return { phase: this.phase, wave: this.wave, hp: this.hp, coins: this.coins, foes: this.foes.length, towers: this.towers.length, kills: this.kills, doors: this.doors.map((d) => `${d.state}:${d.queue.length}`), entries: this.entries.length, t: +this.t.toFixed(1), boss: this.boss ? `${this.boss.state} ${this.boss.hp}` : '' };
+    return { pace: +this.pace.toFixed(2), phase: this.phase, wave: this.wave, hp: this.hp, coins: this.coins, foes: this.foes.length, towers: this.towers.length, kills: this.kills, doors: this.doors.map((d) => `${d.state}:${d.queue.length}`), entries: this.entries.length, t: +this.t.toFixed(1), boss: this.boss ? `${this.boss.state} ${this.boss.hp}` : '' };
   }
 
   dispose(): void {
@@ -1643,6 +1710,12 @@ class Siege implements Run {
   }
 }
 
+/** Säteen etäisyys pisteestä. */
+function near(o: THREE.Vector3, d: THREE.Vector3, p: THREE.Vector3): number {
+  const c = new THREE.Vector3().copy(p).sub(o);
+  const t = c.dot(d);
+  return t < 0 ? 9 : c.addScaledVector(d, -t).length();
+}
 const length = (p: P2[]): number => p.reduce((s, q, i) => (i ? s + dist2(q, p[i - 1]) : 0), 0);
 const smooth = (x: number): number => {
   const t = Math.max(0, Math.min(1, x));
@@ -1676,7 +1749,7 @@ export const LIESI: GameDef = {
     { pic: 'liesi', text: 'Pidä kotiliesi palamassa aamuun asti. Viholliset tulevat sisään oikeista seinistäsi.' },
     { pic: 'jousi', text: 'Sijoita puolustajia sohvalle, pöydille ja hyllyille. Korkealta yltää kauemmas, mutta huonekalut peittävät näkymän.' },
     { pic: 'lumipallo', text: 'Heitä itse lumipalloja napauttamalla. Ne lentävät myös reiästä ulos.' },
-    { pic: 'kipina', text: 'Kaatuneista saa kipinöitä. Osta lisää väkeä tai napauta puolustajaa ja paranna sitä.' },
+    { icon: 'spark', text: 'Kaatuneista saa kipinöitä. Osta lisää väkeä tai napauta puolustajaa ja paranna sitä.' },
   ],
   levels: NIGHTS.map(({ name, goal }) => ({ name, goal })),
   start: (c, level) => new Siege(c, level),

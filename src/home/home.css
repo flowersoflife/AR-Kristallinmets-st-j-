@@ -58,6 +58,13 @@
 .hk-mark.bad { background: var(--red); }
 .hk-mark.good { background: #3f9a4d; }
 .hk-mark.gold { background: var(--gold); color: var(--ink); }
+.hk-mark.warn { background: #c97a12; }
+.hk-mark.men { min-width: 1.5em; padding: 1px 7px; border-radius: 99px; text-align: center; font-size: .92rem; background: var(--t, #6f6a60); box-shadow: 0 0 0 2px var(--ink); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.hk-mark.men.big { font-size: 1.18rem; padding: 2px 9px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px rgba(255, 244, 220, .85); }
+.hk-mark.men.hot { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--gold); }
+.hk-mark.men.full { animation: hk-full .7s infinite alternate; }
+@keyframes hk-full { to { filter: brightness(1.35); } }
+.hk-mark.t0 { --t: #8f897b; } .hk-mark.t1 { --t: #e8432f; } .hk-mark.t2 { --t: #559f34; } .hk-mark.t3 { --t: #3f97e4; } .hk-mark.t4 { --t: #9a55e0; }
 .hk-mark.bare { background: none; box-shadow: none; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
 .hk-mark.off::after { font-size: 1.2em; }
 .hk-mark.off[data-dir=right]::after { content: ' ▶'; }
@@ -77,9 +84,9 @@
 
 /* Alareunan kortit */
 .hk-dock { position: absolute; z-index: 4; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; justify-content: center; align-items: flex-end; gap: 9px; padding: 0 10px; pointer-events: none; }
-.hk-tool { position: relative; pointer-events: auto; flex: 0 1 82px; min-width: 0; height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 4px 3px 8px; border-radius: 19px; background: linear-gradient(#fffdf6, var(--paper)); box-shadow: 0 0 0 3px var(--ink), 0 7px 0 2px var(--ink), 0 12px 18px 4px rgba(20,8,24,.3); transition: transform .12s, filter .15s; }
-.hk-tool .hk-pic { position: absolute; left: 50%; top: -17px; width: 82px; height: 82px; transform: translateX(-50%); filter: drop-shadow(0 3px 2px rgba(40,20,40,.35)); transition: transform .15s; }
-.hk-tool span { font: 400 .92rem/1 'Lilita One', sans-serif; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hk-tool { position: relative; pointer-events: auto; flex: 0 1 82px; min-width: 0; height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 4px 3px 17px; border-radius: 19px; background: linear-gradient(#fffdf6, var(--paper)); box-shadow: 0 0 0 3px var(--ink), 0 7px 0 2px var(--ink), 0 12px 18px 4px rgba(20,8,24,.3); transition: transform .12s, filter .15s; }
+.hk-tool .hk-pic { position: absolute; left: 50%; top: -20px; width: 82px; height: 82px; transform: translateX(-50%); filter: drop-shadow(0 3px 2px rgba(40,20,40,.35)); transition: transform .15s; }
+.hk-tool span { font: 400 .92rem/1.25 'Lilita One', sans-serif; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hk-tool em { display: flex; align-items: center; gap: 1px; position: absolute; bottom: -13px; padding: 2px 8px 2px 4px; border-radius: 9px; background: var(--ink); color: #ffd75e; font: 400 .98rem/1.1 'Lilita One', sans-serif; box-shadow: 0 0 0 2px var(--cream); }
 .hk-tool em .hk-i { width: 1em; height: 1em; }
 .hk-tool.on { transform: translateY(-12px); background: linear-gradient(#fff, color-mix(in srgb, var(--accent) 45%, #fff)); box-shadow: 0 0 0 4px var(--gold), 0 0 0 7px var(--ink), 0 12px 20px 6px rgba(20,8,24,.35); }

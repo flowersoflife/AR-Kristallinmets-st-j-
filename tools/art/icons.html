@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Kuvakkeet malleista</title>
+<script type="module">
+// Kehitystyökalu: piirtää pelien kuvakkeet samoista malleista kuin pelit. Ajetaan tools/art/icons.mjs:n kautta.
+import * as THREE from 'three';
+import { makeEnvironment } from '/src/home/engine/env.ts';
+import { ToyData, Toys } from '/src/home/engine/toys.ts';
+import { Cat, Puppet, Rig } from '/src/home/engine/puppet.ts';
+
+const S = 640;
+const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+r.setSize(S, S);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.toneMappingExposure = 1.12;
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFShadowMap;
+r.setClearColor(0, 0);
+document.body.append(r.domElement);
+const data = await ToyData.load('/home/toys.bin');
+const env = makeEnvironment(r);
+
+const E = (x, y, z) => new THREE.Euler(x, y, z);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+/** Yksi kuvake: palauttaa läpinäkyvän PNG:n. */
+window.draw = (o) => {
+  const scene = new THREE.Scene();
+  scene.environment = env;
+  scene.environmentIntensity = 0.75;
+  const toys = new Toys(data, 60);
+  scene.add(toys.mesh);
+  const sun = new THREE.DirectionalLight('#fff0dc', 2.7);
+  sun.position.set(-1.6, 2.6, 2.4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.normalBias = 0.01;
+  Object.assign(sun.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2, near: 0.1, far: 8 });
+  sun.shadow.camera.updateProjectionMatrix();
+  const back = new THREE.DirectionalLight('#8fc4ff', 1.6);
+  back.position.set(2.2, 1.4, -2);
+  scene.add(sun, sun.target, back);
+  if (o.lamp) {
+    const l = new THREE.PointLight(o.lamp.c, o.lamp.k ?? 1, 2, 1.6);
+    l.position.set(...o.lamp.p);
+    scene.add(l);
+  }
+  for (const it of o.items) {
+    const size = it.size ?? 1;
+    const at = it.at ?? [0, 0, 0];
+    if (it.kind === 'puppet') {
+      const p = new Puppet(toys, it.model, it.tint ?? '#ffffff', size);
+      p.put({ x: at[0], y: at[1], z: at[2] }, it.yaw ?? 0.35);
+      p.mode = it.mode ?? 'idle';
+      p.speed = it.speed ?? 0;
+      for (const w of it.hold ?? []) p.hold(w.name, w.arm, w.size ?? 1, E(...(w.rot ?? [0, 0, 0])), V(...(w.off ?? [0, 0, 0])), w.tint ?? 0xffffff);
+      for (let k = 0; k < 14; k++) p.update(1 / 30);
+      if (it.act) p.play(it.act, it.len);
+      for (let t = 0; t < (it.t ?? 0.2); t += 1 / 60) p.update(1 / 60);
+    } else if (it.kind === 'cat') {
+      const p = new Cat(toys, it.model, it.tint ?? '#ffffff', size);
+      p.put?.({ x: at[0], y: at[1], z: at[2] }, it.yaw ?? 0.5);
+      p.mode = it.mode ?? 'sit';
+      for (let k = 0; k < (it.n ?? 60); k++) p.update(1 / 30);
+    } else {
+      const g = new Rig(toys, it.model, it.tint ?? '#ffffff', size);
+      g.pos.set(...at);
+      g.yaw = it.yaw ?? 0.5;
+      g.pitch = it.pitch ?? 0;
+      g.roll = it.roll ?? 0;
+      for (const [k, v] of Object.entries(it.joints ?? {})) {
+        const j = g.joint(k);
+        if (v.rot) j.rot.set(...v.rot);
+        if (v.scale) j.scale = v.scale;
+      }
+      g.write();
+    }
+  }
+  const cam = new THREE.PerspectiveCamera(18, 1, 0.1, 40);
+  const box = new THREE.Box3();
+  toys.mesh.computeBoundingBox();
+  box.copy(toys.mesh.boundingBox);
+  const c = box.getCenter(V(0, 0, 0));
+  const rad = box.getSize(V(0, 0, 0)).length() / 2;
+  const el = o.el ?? 0.22;
+  const d = rad / Math.sin(THREE.MathUtils.degToRad(9)) * 1.02;
+  cam.position.set(c.x, c.y + Math.sin(el) * d, c.z + Math.cos(el) * d);
+  cam.lookAt(c);
+  sun.target.position.copy(c);
+  sun.position.add(c);
+  r.render(scene, cam);
+  const url = r.domElement.toDataURL('image/png');
+  toys.dispose();
+  sun.shadow.dispose();
+  return url;
+};
+document.title = 'ready';
+</script>
