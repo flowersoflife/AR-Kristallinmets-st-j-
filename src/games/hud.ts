@@ -41,7 +41,8 @@ export class Hud {
     this.action.hidden = true;
     this.root.append(this.flashEl, this.marksEl, this.reticle, this.closeBtn, this.soundBtn, this.stats, this.msg, this.banner, this.map, this.action);
     document.body.append(this.root);
-    requestAnimationFrame(() => this.root.classList.add('shown'));
+    // Ajastin eikä requestAnimationFrame: sivun oma ruutusilmukka on pysähdyksissä WebXR-istunnon aikana.
+    setTimeout(() => this.root.classList.add('shown'), 30);
   }
 
   /** Pysyvä ohjeteksti. */
@@ -140,6 +141,12 @@ export class Hud {
       again.addEventListener('click', () => res('again'));
       menu.addEventListener('click', () => res('menu'));
     });
+  }
+
+  /** Poistaa lopputuloksen, jotta sama käyttöliittymä kelpaa uuteen kierrokseen. */
+  reset(): void {
+    this.root.classList.remove('done');
+    this.root.querySelector('.g-result')?.remove();
   }
 
   dispose(): void {

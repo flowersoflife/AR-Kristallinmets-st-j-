@@ -62,6 +62,11 @@
 .g-album a { display: block; background: #f6f3ea; padding: 4px 4px 14px; }
 .g-album img { display: block; width: 100%; }
 
+/* Huoneen mittaus */
+.g-scan { position: absolute; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 24px); display: flex; gap: 10px; }
+.g-scan button { padding: 17px 8px; font-weight: 700; background: var(--accent); color: #07101f; }
+.g-scan button.secondary { background: rgba(8,12,28,.78); color: #fff; border: 1px solid rgba(255,255,255,.25); }
+
 /* Lopputulos */
 .g-hud.done > :not(.g-result) { display: none; }
 .g-result { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(90vw, 390px); max-height: 88dvh; overflow: auto; padding: 24px 20px 18px; text-align: center; border-radius: 22px; background: rgba(8,12,28,.84); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: 0 0 70px color-mix(in srgb, var(--accent) 28%, transparent); animation: g-in .5s ease both; }
@@ -81,6 +86,7 @@
 .g-menu header { padding: 0 4px 14px; }
 .g-menu h1 { font: 600 2.9rem/1 'Grenze Gotisch', serif; color: #f3efe2; }
 .g-menu header p { margin: 6px 0 0; color: #b9c4dd; }
+.g-menu h2 { margin: 22px auto 10px; padding: 0 4px; font-size: 1.05rem; color: #dfe6f7; }
 .g-cards { display: grid; gap: 12px; }
 .g-card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-height: 172px; padding: 14px 16px; text-align: left; overflow: hidden; border-radius: 18px; background: #0a1024 center/cover; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .g-card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(5,8,22,.88)); }
@@ -103,6 +109,7 @@ dialog.g-sheet { width: min(100vw, 480px); max-width: none; margin: auto auto 0;
 .g-sheet li::marker { color: var(--accent); font-weight: 700; }
 .g-sheet .buttons { padding: 0; }
 .g-sheet .g-close { position: absolute; right: 14px; top: 14px; }
+.g-error { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,120,90,.16); line-height: 1.4; }
 .g-gps { font-size: .9rem; color: #b9c4dd; }
 .g-note { margin: 10px 0 0; font-size: .84rem; color: #94a1c0; text-align: center; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

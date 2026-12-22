@@ -1,5 +1,6 @@
 import { GAMES, type LaunchContext, playGame } from './index';
 import type { GameInfo } from './stage';
+import { ROOM_INFO } from '../room/info';
 
 const h = (tag: string, cls = '', text = ''): HTMLElement => {
   const e = document.createElement(tag);
@@ -23,18 +24,11 @@ export class GameMenu {
 
   constructor(private readonly ctx: MenuContext) {
     const head = h('header');
-    head.append(h('h1', '', 'Pellon pelit'), h('p', '', 'Lähde ulos, nosta puhelin ja katso mitä pellolla on.'));
+    head.append(h('h1', '', 'Pellon pelit'), h('p', '', 'Lähde ulos, nosta puhelin ja katso mitä pellolla on. Tai jää sisään ja katso, mitä seinien takana on.'));
     const list = h('div', 'g-cards');
-    for (const g of GAMES) {
-      const b = h('button', 'g-card');
-      b.style.setProperty('--accent', g.accent);
-      b.style.backgroundImage = `url(games/${g.id}.webp)`;
-      b.append(h('b', '', g.title), h('span', '', g.tagline));
-      const best = localStorage.getItem(`ennatys-${g.id}`);
-      if (best) b.append(h('i', '', `Ennätys ${best}`));
-      b.addEventListener('click', () => this.openSheet(g));
-      list.append(b);
-    }
+    for (const g of GAMES) list.append(this.card(g, () => this.openSheet(g)));
+    const indoor = h('div', 'g-cards');
+    indoor.append(this.card(ROOM_INFO, () => void this.openRoomSheet()));
     const old = h('div', 'g-classics');
     for (const c of ctx.classics) {
       const b = h('button', 'secondary');
@@ -45,7 +39,7 @@ export class GameMenu {
       });
       old.append(b);
     }
-    this.root.append(head, list, old);
+    this.root.append(head, h('h2', '', 'Sisällä'), indoor, h('h2', '', 'Ulkona'), list, old);
     this.sheet.className = 'g-sheet';
     this.sheet.addEventListener('close', () => clearInterval(this.gpsTimer));
     document.body.append(this.root, this.sheet);
@@ -55,13 +49,24 @@ export class GameMenu {
     return !this.root.hidden;
   }
 
+  private card(g: { id: string; title: string; tagline: string; accent: string }, open: () => void): HTMLElement {
+    const b = h('button', 'g-card');
+    b.dataset.id = g.id;
+    b.style.setProperty('--accent', g.accent);
+    b.style.backgroundImage = `url(games/${g.id}.webp)`;
+    b.append(h('b', '', g.title), h('span', '', g.tagline));
+    b.addEventListener('click', open);
+    this.showBest(b);
+    return b;
+  }
+  private showBest(card: HTMLElement): void {
+    const best = localStorage.getItem(`ennatys-${card.dataset.id}`);
+    card.querySelector('i')?.remove();
+    if (best) card.append(h('i', '', `Ennätys ${best}`));
+  }
+
   show(): void {
-    for (const [i, g] of GAMES.entries()) {
-      const best = localStorage.getItem(`ennatys-${g.id}`);
-      const card = this.root.querySelectorAll('.g-card')[i];
-      card.querySelector('i')?.remove();
-      if (best) card.append(h('i', '', `Ennätys ${best}`));
-    }
+    this.root.querySelectorAll<HTMLElement>('.g-card').forEach((c) => this.showBest(c));
     this.root.hidden = false;
   }
   hide(): void {
@@ -96,6 +101,56 @@ export class GameMenu {
     close.addEventListener('click', () => s.close());
     s.replaceChildren(close, h('h2', '', g.title), how, gps, row, h('p', 'g-note', 'Sisällä liikutaan ruudun ohjaimella kävelyn sijaan.'));
     s.showModal();
+  }
+
+  /** Huonepelin aloitus: seinien tunnistus, jos puhelin tukee sitä, muuten kulmat merkitään itse. */
+  private async openRoomSheet(error = ''): Promise<void> {
+    const s = this.sheet;
+    clearInterval(this.gpsTimer);
+    s.style.setProperty('--accent', ROOM_INFO.accent);
+    const how = h('ol');
+    ROOM_INFO.how.forEach((t) => how.append(h('li', '', t)));
+    const status = h('p', 'g-gps', 'Tarkistetaan, tukeeko puhelin huoneen tunnistusta…');
+    const auto = h('button', '', 'Tunnista huone') as HTMLButtonElement;
+    const manual = h('button', 'secondary', 'Merkitse kulmat itse') as HTMLButtonElement;
+    const close = h('button', 'g-round g-close', '✕');
+    close.addEventListener('click', () => s.close());
+    auto.disabled = manual.disabled = true;
+    const row = h('div', 'buttons');
+    row.append(manual, auto);
+    const note = h('p', 'g-note', 'Raivaa lattialle tilaa. Muuri voi peittää huonekaluja, joten liiku rauhallisesti.');
+    s.replaceChildren(close, h('h2', '', ROOM_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), status, row, note);
+    if (!s.open) s.showModal();
+    // Koodi ladataan etukäteen, koska AR pitää käynnistää heti napin painalluksesta.
+    const room = await import('../room');
+    const ok = await room.xrSupported();
+    status.textContent = ok
+      ? 'Puhelimesi tukee huoneen tunnistusta. Voit kävellä huoneessa pelin aikana.'
+      : 'Tämä laite tai selain ei tue huoneen tunnistusta. Androidin Chromessa se toimii. Voit silti merkitä kulmat itse ja pelata paikallasi seisten.';
+    auto.hidden = !ok;
+    auto.disabled = manual.disabled = false;
+    if (!ok) manual.className = '';
+    const run = async (mode: 'xr' | 'gyro') => {
+      const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+      if (mode === 'gyro') void DOE.requestPermission?.().catch(() => {});
+      const game = room.playRoom(this.ctx.orientation, mode);
+      s.close();
+      this.hide();
+      this.ctx.onBusy(true);
+      let failed = '';
+      try {
+        await game;
+      } catch (e) {
+        console.error(e);
+        failed = `Huoneen tunnistus ei käynnistynyt (${(e as Error).message}). Kokeile merkitä kulmat itse.`;
+      } finally {
+        this.ctx.onBusy(false);
+        this.show();
+      }
+      if (failed) void this.openRoomSheet(failed);
+    };
+    auto.addEventListener('click', () => void run('xr'));
+    manual.addEventListener('click', () => void run('gyro'));
   }
 
   private async launch(g: GameInfo, indoor: boolean): Promise<void> {

@@ -5,13 +5,16 @@ import { type Ring, creatureMat, loft, premultMat, rgb, shared } from './fx';
 /** Veden väri, johon kaukaiset kohteet häipyvät. Sama kuin taivaan horisontissa. */
 export const WATER = new THREE.Vector3(0.02, 0.2, 0.29);
 
-const LIT = /* glsl */ `
+/** Valaistus ja etäisyyssumu; sumun väri vaihdetaan, kun olento lentää taivaalla eikä meressä. */
+const lit = (fog: string) => /* glsl */ `
   float up=N.y*.5+.5; vec3 lit=mix(vec3(.26,.46,.54),vec3(.90,1.08,1.02),up*up);
   float cs=caustic(vW.xz*.55+vW.y*.2,uT*1.3)*smoothstep(.0,.7,N.y);
   col=col*lit+vec3(.65,1.,.9)*cs*.55*(.3+col); col+=vec3(.25,.75,.85)*rim*.55;
-  col=mix(col,vec3(.02,.20,.29),1.-exp(-dist*.021)); `;
+  col=mix(col,${fog},1.-exp(-dist*.021)); `;
+const SEA_FOG = 'vec3(.02,.20,.29)';
 
-const swim = (deform: string, surf: string, side: THREE.Side = THREE.FrontSide) => creatureMat({ deform, surf: surf + LIT, side });
+const swim = (deform: string, surf: string, side: THREE.Side = THREE.FrontSide, fog = SEA_FOG) =>
+  creatureMat({ deform, surf: surf + lit(fog), side });
 
 /** Evä sivulle: renkaat [etäisyys tyvestä, puolijänne, paksuus, taaksepäin siirtymä, nousu]. */
 function finPair(rings: Ring[], at: [number, number, number]): THREE.BufferGeometry[] {
@@ -46,7 +49,7 @@ function mesh(parts: THREE.BufferGeometry[], mat: THREE.Material): THREE.Mesh {
   return m;
 }
 
-export function whale(): THREE.Mesh {
+export function whale(fog = SEA_FOG): THREE.Mesh {
   return mesh(
     [
       loft([[-8, 0.1, 0.22, 0, 0.05], [-6.4, 0.32, 0.5, 0, 0.1], [-4.2, 0.72, 0.92, 0, 0.12], [-1.6, 1.25, 1.32, 0, 0.05], [1.4, 1.55, 1.5], [4, 1.5, 1.36, 0, -0.08], [6.1, 1.2, 1.0, 0, -0.1], [7.6, 0.72, 0.52, 0, -0.06], [8.2, 0.05, 0.05, 0, -0.05]], 22, 4),
@@ -61,6 +64,8 @@ export function whale(): THREE.Mesh {
        col=mix(vec3(.09,.22,.36)+sp*.35,vec3(.78,.86,.86),belly*.85); col*=1.-gro*.45;
        float eye=smoothstep(.17,.12,length(vec2(vP.z-5.5,(vP.y+.42)))); col=mix(col,vec3(.01),eye*step(.7,abs(vP.x)));
        float mouth=smoothstep(.05,.0,abs(vP.y+.30-.05*vP.z*.4))*step(4.6,vP.z); col*=1.-mouth*.6;`,
+      THREE.FrontSide,
+      fog,
     ),
   );
 }
@@ -84,7 +89,7 @@ export function turtle(): THREE.Mesh {
   );
 }
 
-export function manta(): THREE.Mesh {
+export function manta(fog = SEA_FOG): THREE.Mesh {
   // Siipi parametripintana: s = kärkiväli, t = etureunasta takareunaan.
   const S = 36;
   const T = 10;
@@ -126,6 +131,7 @@ export function manta(): THREE.Mesh {
        vec3 t=vec3(.05,.09,.16)+vec3(.55,.62,.66)*sh*.75; vec3 b=mix(vec3(.88,.93,.93),vec3(.12,.15,.2),sp*.8); b=mix(b,vec3(.2,.25,.3),smoothstep(.72,1.,abs(vP.x)/3.2));
        col=mix(b,t,top);`,
       THREE.DoubleSide,
+      fog,
     ),
   );
 }
@@ -243,7 +249,7 @@ export function kelpForest(n: number, spots: (i: number) => { x: number; z: numb
     deform: `float y=p.y; p.x+=y*y*.9*sin(uT*.8+vI*6.28+y*2.4)+.12*sin(y*9.+uT*1.1+vI*20.); p.z+=y*y*.7*cos(uT*.65+vI*9.+y*2.);`,
     surf: `float x=vU.x-.5; float y=vU.y; float lf=abs(fract(y*11.+step(0.,x)*.5)-.5)*2.; float w=.035+(.42*(1.-lf*lf))*(1.-y*.55);
       if(abs(x)>w) discard; col=mix(vec3(.06,.26,.12),vec3(.50,.58,.16),y*.8+.3*vnoise(vec2(x*8.,y*30.))); col*=.75+.5*smoothstep(.0,.03,abs(x));
-      N=normalize(vec3(N.x,.9,N.z)); ${LIT}`,
+      N=normalize(vec3(N.x,.9,N.z)); ${lit(SEA_FOG)}`,
   });
   const m = new THREE.InstancedMesh(mergeGeometries([a, b]), mat, n);
   const o = new THREE.Object3D();

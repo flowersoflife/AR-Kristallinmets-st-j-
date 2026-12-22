@@ -14,6 +14,18 @@ Peli aukeaa valikkoon. Jokaisen pelin voi pelata ulkona GPS:llä tai kokeilla si
 - **Virvatulten piiritys** – kävelyreitti piirtää valomuurin; suljettu kehä vangitsee sisällä olevat virvatulet.
 - **Uponnut pelto** – valokuvasafari merenpohjaksi muuttuneella pellolla, happi täytetään kuplalähteillä.
 
+## Seinien takana (sisäpeli)
+
+Huoneen seinät tunnistetaan ja muutetaan tiilimuuriksi, jonka reiät paljastavat taivasmaailman. Koodi on kansiossa `src/room`:
+
+- `view.ts` – WebXR-näkymä (Androidin Chrome, `plane-detection`) ja varatila ilman WebXR:ää (kamera + asentoanturi, paikallaan seisten)
+- `scan.ts` – huoneen mittaus: automaattinen tunnistus tai kulmien merkintä käsin
+- `geom.ts` – tasoista seiniksi, seinistä huoneeksi, osumat (testattu)
+- `walls.ts` – murtuvat pinnat: ehjä tiili kirjoittaa syvyyden, joten toinen maailma näkyy vain rei'istä
+- `world.ts`, `game.ts` – taivasmaailma ja pelin kulku
+
+Ilman kameraa (tietokone) peli käyttää mallihuonetta; `?skannaa` pakottaa mittauksen myös silloin.
+
 ## Loitsukaksintaistelu (moninpeli)
 
 Paina **⚔ Kaksintaistelu**, anna velhollesi nimi ja sama pelikoodi kuin kavereilla (tai luo uusi ja jaa linkki `?peli=KOODI`). Sijainnit jaetaan julkisen MQTT-välittäjän kautta (HiveMQ, varalla EMQX), ilman omaa palvelinta. Muut pelaajat näkyvät tutkalla ja kamerassa velhoina. Nosta puhelin pystyyn, tähtää ristikolla velhoon (ristikko muuttuu vihreäksi) ja paina **🔥 Loitsu**. Osuma vie 25 elämää; nollassa kaadut ja palaat 6 s päästä.
