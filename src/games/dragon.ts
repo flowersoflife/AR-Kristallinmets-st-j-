@@ -181,7 +181,7 @@ export default class DragonGame implements MiniGame {
     this.combo++;
     const swoop = this.phase === 'swoop';
     const breath = this.phase === 'breath' && this.pt < 2.4;
-    const dmg = (isHead ? 2 : 1) * (swoop || (breath && isHead) ? 1.5 : 1);
+    const dmg = (isHead ? 1.5 : 0.75) * (swoop || (breath && isHead) ? 1.5 : 1);
     this.hp = Math.max(0, this.hp - dmg);
     dragon.u.uHit.value = 1;
     s.fx.emit({ pos: sh.to, count: 34, spread: 11, life: 0.8, size: 0.7, color: FIRE, gravity: 4 });
