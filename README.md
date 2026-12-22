@@ -8,6 +8,7 @@ Pelaaja luo ympärilleen noin 150 metrin pelialueen, ja pellolle syntyy taikakri
 
 Peli aukeaa valikkoon. Jokaisen pelin voi pelata ulkona GPS:llä tai kokeilla sisällä ruudun ohjaimella.
 
+- **Taikakylä** – kokeilu: kartan rakennukset korvataan samankokoisilla fantasiarakennuksilla. Pohjat tulevat OpenStreetMapista (OpenFreeMapin vektoritiilet). **Kohdista**-tilassa rakennuksen nurkka vedetään oikean talon nurkkaan, mikä korjaa GPS:n, kompassin ja korkeuden; nipistys säätää kameran kuvakulmaa.
 - **Hallan lohikäärme** – toimintapeli: tähtää ja ammu, väistä jääiskut kävelemällä, hae nuolia tulien luota.
 - **Tähtiseppä** – kävele pudonneen tähden luo ja piirrä tähtikuva kääntämällä puhelinta. Eläimet heräävät eloon.
 - **Virvatulten piiritys** – kävelyreitti piirtää valomuurin; suljettu kehä vangitsee sisällä olevat virvatulet.
@@ -47,6 +48,7 @@ Simulaatiotila: lisää osoitteeseen `?sim`. AR:n varatilan voi pakottaa lisää
 - `src/game` – pelialue ja kristallit
 - `src/ar` – etsintänäkymä: kamerakuva, kristallit valopylväinä kompassisuunnissa (gyro + hitaasti korjaava kompassi)
 - `src/map` – OpenStreetMap-tiilikartta tutkan taustalle
+- `src/map/buildings.ts` – rakennusten pohjat vektoritiilistä; `src/games/architecture.ts` rakentaa niistä mallit ja `src/game/alignment.ts` ratkaisee kohdistuksen
 - `src/duel` – kaksintaistelu: säännöt (`rules.ts`, testattu), MQTT-yhteys (`net.ts`), pelitila (`game.ts`) ja kameranäkymän kerros (`finderDuel.ts`)
 - `src/games` – uudet pelit: `stage.ts` (kamera, sijainti, kartta, silmukka), `fx.ts` (varjostimet ja hiukkaset), `serpent.ts` (lohikäärme ja merihirviö), `sealife.ts`, `animals.ts`, `audio.ts` (syntetisoidut äänet) sekä pelit `dragon`, `stars`, `wisps` ja `deep`. Kaikki grafiikka luodaan koodissa. `&manual` pysäyttää silmukan, jolloin testi voi askeltaa peliä kutsulla `stage.step(dt)`.
 - `tests` – Vitest-testit

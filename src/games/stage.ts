@@ -102,6 +102,16 @@ export class Stage {
   readonly aim = new THREE.Vector3(0, 0, -1);
   /** Pelin alusta kulunut aika sekunteina. */
   t = 0;
+  /**
+   * GPS:n ja kompassin korjaus: x ja z metreinä pelaajan paikkaan, yaw radiaaneina
+   * katsesuuntaan (myötäpäivään).
+   */
+  readonly fix = { x: 0, z: 0, yaw: 0 };
+  /** Paikallaan seisovan pelaajan GPS-heilunta ohitetaan, kunnes paikka siirtyy näin paljon (m). */
+  stillM = 0;
+  /** Pelaajan paikka ennen korjausta. */
+  readonly rawPlayer = new THREE.Vector3();
+  private following = true;
   private readonly target = new THREE.Vector3();
   private readonly stick = { x: 0, y: 0 };
   private readonly keys = new Set<string>();
@@ -202,6 +212,12 @@ export class Stage {
     this.view.renderer.forceContextLoss();
   }
 
+  /** Siirtää pelaajan heti uuteen paikkaan (sisäkokeilun aloitus). */
+  moveTo(x: number, z: number): void {
+    this.target.set(x, 0, z);
+    this.rawPlayer.copy(this.target);
+  }
+
   /** Vaakaetäisyys pelaajasta. */
   distTo(p: { x: number; z: number }): number {
     return Math.hypot(p.x - this.player.x, p.z - this.player.z);
@@ -239,6 +255,7 @@ export class Stage {
     } else {
       this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
     }
+    if (this.fix.yaw) this.camera.quaternion.premultiply(fixQ.setFromAxisAngle(UP, -this.fix.yaw));
     this.aim.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
   }
 
@@ -250,7 +267,7 @@ export class Stage {
       const h = Math.atan2(this.aim.x, -this.aim.z);
       this.target.x += (Math.sin(h) * sy + Math.cos(h) * sx) * STICK_MPS * dt;
       this.target.z += (-Math.cos(h) * sy + Math.sin(h) * sx) * STICK_MPS * dt;
-      this.player.lerp(this.target, 1 - Math.exp(-dt * 8));
+      this.rawPlayer.lerp(this.target, 1 - Math.exp(-dt * 8));
     } else {
       const pos = this.opts.getPos();
       if (pos) {
@@ -258,8 +275,12 @@ export class Stage {
         this.target.set(l.x, 0, -l.y);
       }
       // GPS päivittyy kerran sekunnissa: liu'utaan pehmeästi uuteen paikkaan.
-      this.player.lerp(this.target, 1 - Math.exp(-dt * 1.4));
+      const off = this.rawPlayer.distanceTo(this.target);
+      if (off > this.stillM) this.following = true;
+      else if (off < 0.3) this.following = false;
+      if (this.following || !this.stillM) this.rawPlayer.lerp(this.target, 1 - Math.exp(-dt * 1.4));
     }
+    this.player.set(this.rawPlayer.x + this.fix.x, 0, this.rawPlayer.z + this.fix.z);
     this.camera.position.set(this.player.x, EYE_M, this.player.z);
     shared.uCam.value.copy(this.camera.position);
     shared.uPx.value = (window.innerHeight * this.ratio) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
@@ -357,7 +378,7 @@ export class Stage {
     const c = cv.getContext('2d')!;
     const R = big ? 60 : 42;
     const scale = w / 2 / R;
-    const h = Math.abs(this.aim.y) > 0.9 ? this.opts.orientation.facingDeg() : THREE.MathUtils.radToDeg(Math.atan2(this.aim.x, -this.aim.z));
+    const h = Math.abs(this.aim.y) > 0.9 ? this.opts.orientation.facingDeg() + THREE.MathUtils.radToDeg(this.fix.yaw) : THREE.MathUtils.radToDeg(Math.atan2(this.aim.x, -this.aim.z));
     const rot = -THREE.MathUtils.degToRad(h);
     c.save();
     c.clearRect(0, 0, w, w);
@@ -408,3 +429,5 @@ export class Stage {
 }
 
 const tmp = new THREE.Vector3();
+const fixQ = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);

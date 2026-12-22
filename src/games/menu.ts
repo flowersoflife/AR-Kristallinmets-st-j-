@@ -15,7 +15,7 @@ export interface MenuContext extends LaunchContext {
   classics: { title: string; tagline: string; open: () => void }[];
 }
 
-/** Pelivalikko: neljä uutta peliä kuvakortteina ja vanhat pelit niiden alla. */
+/** Pelivalikko: uudet pelit kuvakortteina ja vanhat pelit niiden alla. */
 export class GameMenu {
   private readonly root = h('div', 'g-menu');
   private readonly sheet = document.createElement('dialog');

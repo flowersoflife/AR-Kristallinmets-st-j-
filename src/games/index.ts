@@ -5,6 +5,19 @@ import './games.css';
 
 export const GAMES: GameInfo[] = [
   {
+    id: 'village',
+    title: 'Taikakylä',
+    tagline: 'Oikeat talot muuttuvat samankokoisiksi linnoiksi ja velhojen taloiksi',
+    how: [
+      'Mene paikkaan, josta näkyy rakennuksia. Peli hakee niiden paikat ja koot kartalta.',
+      'Katso kameralla ympärillesi: jokaisen talon kohdalla seisoo fantasiarakennus.',
+      'Jos rakennus on sivussa, paina Kohdista ja vedä sen nurkka oikean talon räystään nurkkaan. Toista toisella nurkalla.',
+    ],
+    accent: '#ffc56b',
+    space: 'Toimii siellä, missä on taloja',
+    load: () => import('./village').then((m) => m.default),
+  },
+  {
     id: 'dragon',
     title: 'Hallan lohikäärme',
     tagline: 'Taistele taivaalla kaartelevaa jäälohikäärmettä vastaan',

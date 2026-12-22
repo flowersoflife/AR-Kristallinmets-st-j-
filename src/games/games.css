@@ -40,6 +40,12 @@
 .g-reticle.bow.locked { transform: scale(.72); border-color: #ff8a2b; box-shadow: 0 0 18px rgba(255,140,50,.8); }
 .g-reticle.none { display: none; }
 
+/* Taikakylän kohdistus */
+.g-pad { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+.g-tools { position: absolute; left: 20px; bottom: calc(env(safe-area-inset-bottom) + 58px); }
+.g-tools button { padding: 13px 18px; border-radius: 14px; background: rgba(8,12,28,.7); border: 1px solid rgba(255,255,255,.25); }
+.g-hud:has(.g-stick) .g-tools { left: auto; right: 22px; bottom: calc(env(safe-area-inset-bottom) + 148px); }
+
 /* Kameran etsin */
 .g-reticle.finder { width: 90vw; height: 56dvh; margin: -28dvh 0 0 -45vw; border-radius: 0; --l: rgba(255,255,255,.85); background:
   linear-gradient(var(--l),var(--l)) 0 0/26px 2px, linear-gradient(var(--l),var(--l)) 0 0/2px 26px,
