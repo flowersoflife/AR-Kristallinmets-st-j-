@@ -140,6 +140,7 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
   let corners: P2[] = [];
   let fit: BoxFit | null = null;
   let fitT = 0;
+  let fitAt = 0;
   let t = 0;
   let floor: number | null = null;
   let depthFloor: number | null = null;
@@ -305,7 +306,8 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       if (floor === null && depthFloor === null) return 'Näytä puhelimelle lattiaa ja liikuta sitä hitaasti.';
       const n = tops.length;
       if (fit && n >= 3) return 'Hienoa! Pelit saavat käyttöönsä nämä pinnat. Näytä lisää tai paina Huone on valmis.';
-      if (fit) return depthDead ? 'Huone löytyi. Näytä vielä pöydät ja hyllyt läheltä.' : 'Huone löytyi! Kulje nyt pöytien, sohvan ja hyllyjen luona, niin ne tulevat mukaan peliin.';
+      if (fit && t - fitAt > 14) return 'Huone on mitattu. Jos huone on lähes tyhjä, pelit rakentavat lattialle omat tasonsa. Paina Huone on valmis.';
+      if (fit) return depthOk ? 'Huone löytyi! Kulje nyt pöytien, sohvan ja hyllyjen luona, niin ne tulevat mukaan peliin.' : 'Huone löytyi. Katso vielä pöytiä ja sohvaa yläviistosta noin metrin päästä.';
       const w = walls().length;
       if (w) return 'Seinä löytyi. Käänny hitaasti ja näytä muutkin seinät, noin 1–4 metrin päästä.';
       return t > 28 ? 'Seiniä ei vielä löydy. Astele sivuttain seinää katsoen tai merkitse nurkat itse.' : 'Lattia löytyi. Nosta puhelin silmien korkeudelle ja kävele hitaasti huoneen ympäri.';
@@ -388,6 +390,7 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
           fitT = 0.4;
           const next = fitBox(walls(), o);
           if (next && !fit) {
+            fitAt = t;
             navigator.vibrate?.(60);
             snd.sfx('star');
           }
@@ -395,7 +398,7 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
           refresh();
         }
         peekT -= dt;
-        if (fit && depthOk && !peeking && peekT <= 0 && !finished) {
+        if (fit && (depthOk || flats.length > 1) && !peeking && peekT <= 0 && !finished) {
           peeking = true;
           peekT = 2.2;
           send({ t: 'peek', shape: shape(cleanCorners(fit.corners) ?? fit.corners, fit.known) });

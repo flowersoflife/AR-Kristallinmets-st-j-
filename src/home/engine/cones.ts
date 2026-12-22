@@ -67,14 +67,14 @@ void paint(vec3 p, vec3 n, float kind, vec2 wuv, inout vec3 add, inout float dar
     float k = in1 * sh * b.z * up;
     if (k < 0.004) continue;
     vec3 c = mix(vec3(1.0, 0.76, 0.36), vec3(1.0, 0.18, 0.1), b.w);
-    float fall = 1.0 - smoothstep(0.0, b.x, r) * 0.72;
+    float fall = 1.0 - smoothstep(0.0, b.x, r) * 0.55;
     // Lyhty valaisee oikean huoneen näkyviin.
-    float d1 = dark * (1.0 - k * (0.35 + 0.5 * fall));
+    float d1 = dark * (1.0 - k * (0.5 + 0.42 * fall));
     add += uNight * (d1 - dark);
     dark = d1;
     float wv = 0.5 + 0.5 * sin(r * 26.0 - uClock * (2.6 + 7.0 * b.w));
     float rim = smoothstep(0.034, 0.008, abs(ed)) + smoothstep(0.034, 0.008, abs(b.x - r)) + 0.8 * sh * (1.0 - sh) * 4.0;
-    add += c * k * (0.1 * fall + 0.05 * wv + 0.12 * exp(-r * 3.0) + 0.42 * min(1.0, rim) + 0.16 * b.w);
+    add += c * k * (0.07 + 0.1 * fall + 0.05 * wv + 0.12 * exp(-r * 3.0) + 0.42 * min(1.0, rim) + 0.16 * b.w);
   }
 }`,
 };

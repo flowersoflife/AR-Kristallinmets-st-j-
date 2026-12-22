@@ -143,7 +143,7 @@
 .hk-game .hk-pic { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 .hk-game::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 40%, #1a0c22) 62%); }
 .hk-game > b, .hk-game > span, .hk-game > i { position: relative; z-index: 1; }
-.hk-game > b { font: 400 1.38rem/1 'Lilita One', sans-serif; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; }
+.hk-game > b { font: 400 clamp(1.02rem, 5.3vw, 1.38rem)/1 'Lilita One', sans-serif; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; }
 .hk-game > span { margin-top: 5px; font-size: .84rem; line-height: 1.2; font-weight: 700; }
 .hk-game > i { position: absolute; top: 9px; right: 9px; display: flex; align-items: center; gap: 3px; padding: 3px 9px 3px 5px; border-radius: 10px; background: var(--ink); color: #ffd75e; font: 400 1rem/1.1 'Lilita One', sans-serif; font-style: normal; }
 .hk-stars { display: inline-flex; gap: 2px; color: rgba(43,29,46,.22); }
