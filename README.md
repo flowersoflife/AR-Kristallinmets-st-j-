@@ -16,7 +16,7 @@ Peli aukeaa valikkoon. Jokaisen pelin voi pelata ulkona GPS:llä tai kokeilla si
 
 ## Seinien takana (sisäpeli)
 
-Huoneen seinät tunnistetaan ja muutetaan tiilimuuriksi, jonka reiät paljastavat taivasmaailman. Koodi on kansiossa `src/room`:
+Huoneen seinät ja katto muutetaan tiilimuuriksi ja lattia kivilaatoiksi, joiden reiät paljastavat taivasmaailman. Koodi on kansiossa `src/room`:
 
 - `view.ts` – WebXR-näkymä (Androidin Chrome, `plane-detection`) ja varatila ilman WebXR:ää (kamera + asentoanturi, paikallaan seisten)
 - `scan.ts` – huoneen mittaus: automaattinen tunnistus tai kulmien merkintä käsin

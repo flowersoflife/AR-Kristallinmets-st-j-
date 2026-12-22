@@ -4,6 +4,9 @@ import type { P2 } from './geom';
 
 const BRICK_W = 0.36;
 const BRICK_H = 0.17;
+/** Lattian laatat ovat isompia kuin seinän tiilet. */
+const SLAB_W = 0.58;
+const SLAB_H = 0.42;
 /** Seinän paksuus: reiän reunoissa näkyvät tiilten kyljet. */
 const THICK = 0.2;
 /** Tätä alemmat tiilet eivät murru, jotta huonekalut ja lattian raja pysyvät näkyvissä. */
@@ -12,7 +15,7 @@ export const MAX_SPOTS = 3;
 
 const SURFACE_FRAG = /* glsl */ `
   varying vec3 vL; uniform vec3 uEye; uniform vec2 uB,uN,uSize; uniform sampler2D uCells;
-  uniform float uReveal,uOpen,uFake; uniform vec3 uSpots[${MAX_SPOTS}];
+  uniform float uReveal,uOpen,uFake,uFloor; uniform vec3 uSpots[${MAX_SPOTS}];
   ${NOISE}
   vec2 cellOf(vec2 p){ float r=floor(p.y/uB.y); return vec2(floor(p.x/uB.x+mod(r,2.)*.5),r); }
   vec4 cell(vec2 c){ return texelFetch(uCells,ivec2(clamp(c,vec2(0.),uN-1.)),0); }
@@ -25,13 +28,17 @@ const SURFACE_FRAG = /* glsl */ `
       vec2 f=vec2(fract(p.x/uB.x+mod(c.y,2.)*.5),fract(p.y/uB.y))*uB; vec2 e=min(f,uB-f);
       float edge=min(e.x,e.y)+.006*(vnoise(p*40.)-.5);
       float seam=1.-smoothstep(.004,.013,edge);
-      // Muutos leviää alhaalta ylös loistavana rintamana.
-      float w=uReveal*1.5-p.y/uSize.y+.22*(vnoise(p*3.)-.5);
+      // Muutos leviää seinissä alhaalta ylös ja lattiassa keskeltä reunoille loistavana rintamana.
+      float far=mix(p.y/uSize.y,length(p-uSize*.5)/length(uSize*.5),uFloor);
+      float w=uReveal*1.5-far+.22*(vnoise(p*3.)-.5);
       float on=smoothstep(0.,.12,w); float front=exp(-abs(w-.04)*22.);
       vec3 st=stone(p,c)*(1.-.62*seam); st+=vec3(.22,.20,.26)*smoothstep(.03,.010,f.y>uB.y*.5?uB.y-f.y:1.);
       float moss=smoothstep(.56,.74,fbm(p*2.1+7.)); st=mix(st,vec3(.20,.34,.25)*(.6+seam),moss*.65);
       vec3 base=vec3(.62,.60,.56)*(.86+.14*vnoise(p*2.));
-      float a=on*(.46+.30*seam+.14*moss);
+      vec2 wd=vec2(floor(p.y/.14),p.x); vec3 wood=vec3(.42,.30,.21)*(.7+.25*hash(vec2(wd.x,floor(p.x/1.4+hash(vec2(wd.x,2.)))))+.2*vnoise(vec2(p.y*30.,p.x*2.)))*(.6+.4*smoothstep(0.,.05,abs(fract(p.y/.14)-.5)));
+      base=mix(base,wood,uFloor);
+      // Lattiat ovat usein seiniä tummempia ja kirjavampia: hieman peittävämpi kivi näkyy silti, ja oikeat esineet erottuvat läpi.
+      float a=on*(mix(.46,.52,uFloor)+.30*seam+.14*moss);
       vec3 col=st*a; col=mix(col,base*(1.-a)+col,uFake); a=mix(a,1.,uFake);
       float glow=0.; for(int i=0;i<${MAX_SPOTS};i++){ vec2 q=p-uSpots[i].xy; glow+=uSpots[i].z*exp(-dot(q,q)*9.); }
       col+=vec3(1.,.80,.42)*glow*(seam*1.5+.22)*(.75+.25*sin(uT*4.));
@@ -71,10 +78,11 @@ export class Surface {
     shape: P2[] | null,
     private readonly minV: number,
     common: Record<string, THREE.IUniform>,
+    floor = false,
   ) {
     this.normal = ax.clone().cross(ay);
-    const nx = Math.max(1, Math.round(width / BRICK_W));
-    this.rows = Math.max(1, Math.round(height / BRICK_H));
+    const nx = Math.max(1, Math.round(width / (floor ? SLAB_W : BRICK_W)));
+    this.rows = Math.max(1, Math.round(height / (floor ? SLAB_H : BRICK_H)));
     this.cols = nx + 1;
     this.bw = width / nx;
     this.bh = height / this.rows;
@@ -89,6 +97,7 @@ export class Surface {
       SURFACE_FRAG,
       {
         ...common,
+        uFloor: { value: floor ? 1 : 0 },
         uEye: { value: this.eye },
         uB: { value: new THREE.Vector2(this.bw, this.bh) },
         uN: { value: new THREE.Vector2(this.cols, this.rows) },
@@ -174,11 +183,12 @@ export class Surface {
   }
 }
 
-/** Huoneen kuori: seinät, katto ja näkymätön lattia, joka pitää oikean lattian näkyvissä. */
+/** Huoneen kuori: seinät, katto ja lattia. */
 export class Shell {
   readonly group = new THREE.Group();
   readonly walls: Surface[];
   readonly ceiling: Surface;
+  readonly floor: Surface;
   readonly reveal = { value: 0 };
   readonly open = { value: 0 };
   private readonly fake: { value: number };
@@ -196,35 +206,26 @@ export class Shell {
     // Katon akselit ensimmäisen seinän suuntaan, jotta tiilirivit ovat linjassa huoneen kanssa.
     const X = this.walls[0].ax;
     const Y = this.walls[0].normal;
-    const uv = corners.map((p) => ({ x: p.x * X.x + p.z * X.z, z: p.x * Y.x + p.z * Y.z }));
-    const u0 = Math.min(...uv.map((p) => p.x));
-    const v0 = Math.min(...uv.map((p) => p.z));
-    const local = uv.map((p) => ({ x: p.x - u0, z: p.z - v0 }));
-    const o = X.clone().multiplyScalar(u0).addScaledVector(Y, v0).setY(height);
-    this.ceiling = new Surface(o, X.clone(), Y.clone(), Math.max(...local.map((p) => p.x)), Math.max(...local.map((p) => p.z)), local, 0, common);
+    // Vaakapinnan monikulmio omissa akseleissaan; akselien ristitulo osoittaa huoneeseen päin.
+    const flat = (A: THREE.Vector3, B: THREE.Vector3, y: number, floor: boolean) => {
+      const uv = corners.map((p) => ({ x: p.x * A.x + p.z * A.z, z: p.x * B.x + p.z * B.z }));
+      const u0 = Math.min(...uv.map((p) => p.x));
+      const v0 = Math.min(...uv.map((p) => p.z));
+      const local = uv.map((p) => ({ x: p.x - u0, z: p.z - v0 }));
+      const o = A.clone().multiplyScalar(u0).addScaledVector(B, v0).setY(y);
+      return new Surface(o, A.clone(), B.clone(), Math.max(...local.map((p) => p.x)), Math.max(...local.map((p) => p.z)), local, 0, common, floor);
+    };
+    this.ceiling = flat(X, Y, height, false);
+    this.floor = flat(X, Y.clone().negate(), 0, true);
     for (const s of this.surfaces) this.group.add(s.mesh);
-
-    const floor = new THREE.Mesh(
-      new THREE.ShapeGeometry(new THREE.Shape(corners.map((p) => new THREE.Vector2(p.x, p.z)))).rotateX(Math.PI / 2),
-      premultMat(
-        `varying vec3 vW; void main(){ vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
-        `varying vec3 vW; uniform float uFake; ${NOISE} void main(){ float b=floor(vW.x/.14); float n=vnoise(vec2(vW.x*30.,vW.z*2.+hash(vec2(b,1.))*40.));
-          float s=smoothstep(.0,.05,abs(fract(vW.x/.14)-.5)); vec3 c=vec3(.42,.30,.21)*(.7+.25*hash(vec2(b,floor(vW.z/1.4+hash(vec2(b,2.)))))+.2*n)*(.6+.4*s); gl_FragColor=vec4(c,1.)*uFake; }`,
-        { uFake: this.fake },
-        { transparent: false, depthWrite: true, blending: THREE.NoBlending },
-      ),
-    );
-    floor.renderOrder = -200;
-    floor.frustumCulled = false;
-    this.group.add(floor);
   }
 
   get surfaces(): Surface[] {
-    return [...this.walls, this.ceiling];
+    return [...this.walls, this.ceiling, this.floor];
   }
-  /** Pinta osuman numerolla; null = lattia. */
+  /** Pinta osuman numerolla: -1 = katto, -2 = lattia. */
   surface(i: number): Surface | null {
-    return i === -1 ? this.ceiling : (this.walls[i] ?? null);
+    return i === -1 ? this.ceiling : i === -2 ? this.floor : (this.walls[i] ?? null);
   }
   update(dt: number): void {
     for (const s of this.surfaces) s.update(dt);

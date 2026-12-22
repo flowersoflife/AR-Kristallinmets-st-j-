@@ -165,13 +165,18 @@ export class RoomGame {
     this.updateShots(dt);
     this.world.update(dt);
     this.shell.update(dt);
-    this.rubble.update(dt, (p) => inside(p, this.room.corners));
+    this.rubble.update(dt, (p) => inside(p, this.room.corners) && !this.floorOpen(p));
     const lock = this.phase === 'play' && this.target() !== null;
     this.hud.reticle.classList.toggle('locked', lock);
     this.hud.setStats(
       `<div class="g-row"><span>${'♥'.repeat(this.lives)}<em>${'♥'.repeat(LIVES - this.lives)}</em></span><span>✦ ${this.freed}/${TOTAL}</span></div>`,
     );
     this.hud.endFrame();
+  }
+
+  private floorOpen(p: THREE.Vector3): boolean {
+    const l = this.shell.floor.local(p);
+    return this.shell.floor.isOpen(l.x, l.y);
   }
 
   // --- Aallot ---
@@ -201,21 +206,24 @@ export class RoomGame {
     if (!this.spiritsLeft && !this.spirits.length && !this.shadowsLeft && !this.shadows.length) this.nextWave();
   }
 
-  /** Satunnainen ehjä kohta seinästä tai katosta; suosii leveitä seiniä. */
-  private pickSpot(ceiling: boolean): { surf: Surface; u: number; v: number } {
+  /** Satunnainen ehjä kohta pinnasta; suosii leveitä seiniä. */
+  private pickSpot(where: 'wall' | 'ceiling' | 'floor'): { surf: Surface; u: number; v: number } {
     const w = this.shell.walls;
     let best: { surf: Surface; u: number; v: number } | null = null;
     for (let i = 0; i < 40; i++) {
-      let surf = this.shell.ceiling;
-      if (!ceiling) {
+      let surf = where === 'floor' ? this.shell.floor : this.shell.ceiling;
+      const flat = where !== 'wall';
+      if (!flat) {
         let r = Math.random() * w.reduce((n, s) => n + s.width, 0);
         surf = w.find((s) => (r -= s.width) <= 0) ?? w[0];
       }
       const m = Math.min(0.4, surf.width * 0.3);
       const u = rand(m, surf.width - m);
-      const v = ceiling ? rand(0.4, Math.max(0.5, surf.height - 0.4)) : rand(PARAPET_M + 0.3, Math.max(PARAPET_M + 0.35, surf.height - 0.35));
+      const v = flat ? rand(0.4, Math.max(0.5, surf.height - 0.4)) : rand(PARAPET_M + 0.3, Math.max(PARAPET_M + 0.35, surf.height - 0.35));
       const p = surf.world(u, v, 0.1);
-      if (ceiling && !inside(p, this.room.corners)) continue;
+      if (flat && !inside(p, this.room.corners)) continue;
+      // Ei aivan jalkojen alle: sinne on hankala tähdätä.
+      if (where === 'floor' && Math.hypot(p.x - this.eye.x, p.z - this.eye.z) < 0.9) continue;
       const spot = { surf, u, v };
       best ??= spot;
       const free = [...this.spirits, ...this.shadows].every((s) => s.surf !== surf || Math.hypot(s.u - u, s.v - v) > 0.7);
@@ -228,7 +236,7 @@ export class RoomGame {
   // --- Valohenget ---
 
   private hideSpirit(): void {
-    const spot = this.pickSpot(this.wave === 2 && this.spiritsLeft % 2 === 1);
+    const spot = this.pickSpot(this.wave >= 1 && this.spiritsLeft % 3 === 2 ? 'floor' : this.wave === 2 && this.spiritsLeft % 2 === 1 ? 'ceiling' : 'wall');
     const used = this.spirits.filter((s) => s.surf === spot.surf && s.state === 'hidden').map((s) => s.slot);
     const slot = [...Array(MAX_SPOTS).keys()].find((i) => !used.includes(i))!;
     this.spiritsLeft--;
@@ -279,7 +287,7 @@ export class RoomGame {
   // --- Varjot ---
 
   private spawnShadow(): void {
-    const spot = this.pickSpot(this.wave === 2 && this.shadowsLeft % 3 === 0);
+    const spot = this.pickSpot(this.wave === 2 && this.shadowsLeft % 3 === 0 ? 'ceiling' : 'wall');
     const eyes = { value: 0 };
     const seed = Math.random() * 50;
     const body = loft([[-0.62, 0.01, 0.01], [-0.42, 0.06, 0.05], [-0.2, 0.13, 0.11], [0, 0.2, 0.18], [0.12, 0.17, 0.16], [0.2, 0.06, 0.06], [0.21, 0.005, 0.005]], 20, 4);
@@ -448,7 +456,10 @@ export class RoomGame {
     if (!bricks.length) return false;
     const yaw = Math.atan2(surf.normal.x, surf.normal.z);
     const dir = surf.normal.clone().multiplyScalar(push);
-    for (const b of bricks) this.rubble.add(b, dir, yaw);
+    for (const b of bricks) {
+      if (surf === this.shell.floor) b.y = -0.45; // laatta putoaa suoraan pilviin
+      this.rubble.add(b, dir, yaw);
+    }
     this.fx.emit({ pos: surf.world(u, v, 0.05), color: STONE.clone().multiplyScalar(0.35), count: 22, jitter: r, spread: 0.5, gravity: 0.6, life: 1.3, size: 0.14, solid: 0.3 });
     this.sound.whoosh(420, 110, 0.45, 0.32);
     this.sound.glide([150, 50], 0.18, 0.25, 'sine', 500);
@@ -480,6 +491,12 @@ export class RoomGame {
       };
       at(c, rand(0, c.width), rand(0, c.height), 0.3 + this.crumble * 0.25);
       for (const s of this.shell.walls) at(s, rand(0, s.width), rand(Math.max(PARAPET_M, level), h), 0.3);
+      // Lattiasta putoaa vain muutama laatta reunoilta: jalkojen alla pysyy lattia.
+      const f = this.shell.floor;
+      const u = rand(0, f.width);
+      const v = rand(0, f.height);
+      const p = f.world(u, v);
+      if (Math.random() < dt * 1.6 && Math.hypot(p.x - this.eye.x, p.z - this.eye.z) > 1.3) this.breakAt(f, u, v, 0.35, -1);
       if (Math.random() < dt * 5) {
         this.sound.whoosh(300, 80, 0.6, 0.22);
         navigator.vibrate?.(25);
