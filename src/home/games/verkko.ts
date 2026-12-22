@@ -132,7 +132,7 @@ export class Board {
   }
 
   reachAt(y: number): number {
-    return (1.35 + 0.78 * y) * this.k;
+    return (1.6 + 0.85 * y) * this.k;
   }
   eye(p: { x: number; y: number; z: number; lift?: number }): P3 {
     return { x: p.x, y: p.y + EYE + (p.lift ?? 0), z: p.z };

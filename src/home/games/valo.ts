@@ -26,12 +26,12 @@ interface LevelInfo {
   tip?: [string, string];
 }
 const LEVELS: LevelInfo[] = [
-  { name: 'Ensimmäinen säde', goal: 'Valaise huoneesta enemmän kuin Himmi', foe: { name: 'Himmi', gen: 'Himmin', model: 'hiisi', wit: 0.12 }, prisms: 6, tall: 0, shades: 0, gems: 0, head: 0, first: 1 },
-  { name: 'Valokiteet', goal: 'Jokainen kide kentässäsi on arvokas', foe: { name: 'Usva', gen: 'Usvan', model: 'halla', wit: 0.35 }, prisms: 7, tall: 0, shades: 0, gems: 3, head: 0, first: 1, tip: ['Kide antaa neljä prosenttia sille, jonka valokentässä se on.', 'kristalli'] },
-  { name: 'Näköala', goal: 'Tolpalta valo näkee huonekalujen yli', foe: { name: 'Köysi', gen: 'Köyden', model: 'kiipija', wit: 0.5 }, prisms: 6, tall: 2, shades: 0, gems: 3, head: 0, first: 2, tip: ['Tolppaprisma näkee sohvan ja pöydän yli ja kantaa kauemmas. Niitä on kaksi.', 'prismatolppa'] },
-  { name: 'Varjopatsaat', goal: 'Katkaise vihollisen säteet oikealla hetkellä', foe: { name: 'Hämy', gen: 'Hämyn', model: 'halla', wit: 0.68 }, prisms: 7, tall: 1, shades: 1, gems: 3, head: 0, first: 1, tip: ['Varjopatsas katkaisee kaikki vihollisen säteet 40 sentin päästä.', 'toteemi'] },
-  { name: 'Kaamos saapuu', goal: 'Vihollinen on jo sytyttänyt oman nurkkansa', foe: { name: 'Kaamos', gen: 'Kaamoksen', model: 'peikko', wit: 0.8 }, prisms: 8, tall: 2, shades: 2, gems: 4, head: 3, first: 1 },
-  { name: 'Revontulten mestari', goal: 'Mestari laskee siirtonsa etukäteen', foe: { name: 'Revontuli', gen: 'Revontulen', model: 'halla', wit: 1 }, prisms: 9, tall: 2, shades: 2, gems: 4, head: 0, first: 2 },
+  { name: 'Ensimmäinen säde', goal: 'Valaise huoneesta enemmän kuin Himmi', foe: { name: 'Himmi', gen: 'Himmin', model: 'hiisi', wit: 0.05 }, prisms: 6, tall: 0, shades: 0, gems: 0, head: 0, first: 1 },
+  { name: 'Valokiteet', goal: 'Jokainen kide kentässäsi on arvokas', foe: { name: 'Usva', gen: 'Usvan', model: 'halla', wit: 0.18 }, prisms: 7, tall: 0, shades: 0, gems: 3, head: 0, first: 1, tip: ['Kide antaa neljä prosenttia sille, jonka valokentässä se on.', 'kristalli'] },
+  { name: 'Näköala', goal: 'Tolpalta valo näkee huonekalujen yli', foe: { name: 'Köysi', gen: 'Köyden', model: 'kiipija', wit: 0.32 }, prisms: 6, tall: 2, shades: 0, gems: 3, head: 0, first: 2, tip: ['Tolppaprisma näkee sohvan ja pöydän yli ja kantaa kauemmas. Niitä on kaksi.', 'prismatolppa'] },
+  { name: 'Varjopatsaat', goal: 'Katkaise vihollisen säteet oikealla hetkellä', foe: { name: 'Hämy', gen: 'Hämyn', model: 'halla', wit: 0.38 }, prisms: 7, tall: 1, shades: 1, gems: 3, head: 0, first: 1, tip: ['Varjopatsas katkaisee kaikki vihollisen säteet 40 sentin päästä.', 'toteemi'] },
+  { name: 'Kaamos saapuu', goal: 'Vihollinen on jo sytyttänyt oman nurkkansa', foe: { name: 'Kaamos', gen: 'Kaamoksen', model: 'peikko', wit: 0.4 }, prisms: 8, tall: 2, shades: 2, gems: 4, head: 2, first: 1 },
+  { name: 'Revontulten mestari', goal: 'Mestari laskee siirtonsa etukäteen', foe: { name: 'Revontuli', gen: 'Revontulen', model: 'halla', wit: 0.7 }, prisms: 9, tall: 2, shades: 2, gems: 4, head: 0, first: 2 },
 ];
 const DUO: LevelInfo = { name: 'Valon kaksintaistelu', goal: 'Sytyttäkää prismoja vuorotellen', foe: { name: 'Violetti', gen: 'Violetin', model: 'tytto', wit: 0 }, prisms: 7, tall: 2, shades: 1, gems: 4, head: 0, first: 1 };
 
@@ -194,7 +194,7 @@ class Net implements Run {
     this.walker[1].hold('lyhty', 'R', 1.1);
     this.ghost = new Rig(st.toys, 'prisma', COLOR[1], SIZE);
     this.pole = [0, 1, 2].map(() => new Rig(st.toys, 'b_kivi', '#cfd6e6', 0.05));
-    this.shadeGhost = new Rig(st.toys, 'toteemi', '#ffffff', 0.24);
+    this.shadeGhost = new Rig(st.toys, 'toteemi', '#9a7cff', 0.24);
     for (const r of [this.ghost, ...this.pole, this.shadeGhost]) {
       r.look(Look.Ghost, 0.5);
       r.visible = false;
@@ -276,9 +276,12 @@ class Net implements Run {
     const { board: b, spots } = this;
     const foe: Owner = o === 1 ? 2 : 1;
     const noise = () => (Math.random() - 0.5) * 0.09 * (1 - wit);
+    // Heikompi vastustaja huomaa vain osan paikoista.
+    const sees = 0.08 + 0.92 * wit;
     const all: Choice[] = [];
     const left = this.left[o];
     for (let i = 0; i < spots.length; i++) {
+      if (Math.random() > sees) continue;
       if (left.prisma) {
         const m = b.plan(o, spots[i]);
         if (m.ok) all.push({ tool: 'prisma', at: spots[i], m, v: b.value(m) + noise() });
@@ -291,6 +294,7 @@ class Net implements Run {
     }
     if (left.varjo && this.count(o) > 0) {
       for (const s of spots) {
+        if (Math.random() > sees) continue;
         const r = b.cut(o, s);
         if (r.links.length) all.push({ tool: 'varjo', at: s, m: null, v: r.loss / b.total + r.links.length * 0.006 - 0.035 + noise() });
       }
@@ -648,8 +652,17 @@ class Net implements Run {
         const d = v - this.cur[q];
         this.cur[q] = Math.abs(d) < 0.02 ? v : this.cur[q] + d * k;
       }
-      this.mask[c * 4] = this.cur[i] * 255;
-      this.mask[c * 4 + 1] = this.cur[i + 1] * 255;
+    }
+    // Pehmennys tekee kentän reunasta suoran, vaikka ruudut ovat viisi senttiä.
+    const [nx, nz] = [home.nx, home.nz];
+    for (let z = 1; z < nz - 1; z++) for (let x = 1; x < nx - 1; x++) {
+      const i = (x + z * nx) * 2;
+      for (let q = 0; q < 2; q++) {
+        const j = i + q;
+        const u = this.cur;
+        const s = u[j] * 4 + (u[j - 2] + u[j + 2] + u[j - nx * 2] + u[j + nx * 2]) * 2 + u[j - 2 - nx * 2] + u[j + 2 - nx * 2] + u[j - 2 + nx * 2] + u[j + 2 + nx * 2];
+        this.mask[(i >> 1) * 4 + q] = s * 15.9;
+      }
     }
     this.tex.needsUpdate = true;
     if (!busy) this.moving = false;
