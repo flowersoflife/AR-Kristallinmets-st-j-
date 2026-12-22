@@ -124,6 +124,7 @@ export class Home {
   private readonly free: Uint8Array;
   private readonly tops: (Platform[] | undefined)[];
   private readonly reached = new Map<number, Uint8Array>();
+  private readonly margins = new Map<number, Float32Array>();
 
   constructor(readonly data: HomeData) {
     this.corners = data.corners;
@@ -305,6 +306,36 @@ export class Home {
     // Muun muotoisessa huoneessa seinäkin voi olla välissä.
     if (this.corners.length > 4) for (let s = 0.15; s < l; s += 0.15) if (!this.inside({ x: a.x + d.x * s, z: a.z + d.z * s })) return false;
     return true;
+  }
+
+  /** Etäisyys pinnan reunaan metreinä jokaisessa ruudussa. */
+  margin(p: Platform): Float32Array {
+    let d = this.margins.get(p.id);
+    if (!d) {
+      const mask = new Uint8Array(this.nx * this.nz);
+      for (const c of p.cells) mask[c] = 1;
+      d = distanceField(mask, this.nx, this.nz).map((v) => Math.max(0, v - 0.5) * CELL);
+      this.margins.set(p.id, d);
+    }
+    return d;
+  }
+  /** Lähin pinnan kohta, johon säteen r ympyrä mahtuu enintään `reach` metrin päästä pisteestä. */
+  fit(p: Platform, x: number, z: number, r: number, reach = 0.2): P3 | null {
+    const d = this.margin(p);
+    const c = this.cell(x, z);
+    if (c >= 0 && d[c] >= r) return { x, y: p.y, z };
+    let best = -1;
+    let bd = reach * reach;
+    for (const q of p.cells) {
+      if (d[q] < r) continue;
+      const a = this.at(q);
+      const e = (a.x - x) ** 2 + (a.z - z) ** 2;
+      if (e < bd) {
+        bd = e;
+        best = q;
+      }
+    }
+    return best < 0 ? null : { ...this.at(best), y: p.y };
   }
 
   /** Paikkoja pinnalta suurimmasta alkaen niin, etteivät ne mene päällekkäin. */

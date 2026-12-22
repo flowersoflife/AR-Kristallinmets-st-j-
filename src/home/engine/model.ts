@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { MeshData } from '../scan/nets';
 import type { ModelBox, RoomModel } from '../scan/rooms';
+import { BRICK_GLSL, holeUniforms } from './breach';
 import { GLSL_NOISE } from './skin';
 
 const LOOKS: Record<ModelBox['look'], [number, string]> = {
@@ -18,6 +20,23 @@ const LOOKS: Record<ModelBox['look'], [number, string]> = {
 /** Huonekaluja enintään varjojen laskennassa. */
 const MAX_BOXES = 24;
 
+/** Mallihuoneen huonekalut tarkkoina laatikoina: pelin varjot ja valot osuvat niiden pintoihin. */
+export function modelThings(m: RoomModel): MeshData {
+  const geos = m.boxes.filter((b) => b.look !== 'rug').map((b) => new THREE.BoxGeometry(b.w + 0.008, b.y1 - b.y0 + 0.008, b.d + 0.008).applyMatrix4(new THREE.Matrix4().makeRotationY(b.yaw ?? 0).setPosition(b.x, (b.y0 + b.y1) / 2, b.z)));
+  const n = geos.length * 24;
+  const position = new Float32Array(n * 3);
+  const normal = new Float32Array(n * 3);
+  const index = new Uint32Array(geos.length * 36);
+  geos.forEach((g, i) => {
+    position.set(g.getAttribute('position').array as Float32Array, i * 72);
+    normal.set(g.getAttribute('normal').array as Float32Array, i * 72);
+    const ix = g.getIndex()!.array;
+    for (let k = 0; k < 36; k++) index[i * 36 + k] = ix[k] + i * 24;
+    g.dispose();
+  });
+  return { position, normal, index };
+}
+
 /** Näkyvä mallihuone laitteille, joissa ei ole AR:ää. Valaistus lasketaan varjostimessa, joten se ei riipu pelin valoista. */
 export function buildModelRoom(m: RoomModel): THREE.Group {
   const g = new THREE.Group();
@@ -28,15 +47,17 @@ export function buildModelRoom(m: RoomModel): THREE.Group {
       uBox: { value: near.map((b) => (b ? new THREE.Vector4(b.x, b.z, Math.max(b.w, 0.02), Math.max(b.d, 0.02)) : new THREE.Vector4())) },
       uBoxY: { value: near.map((b) => (b ? new THREE.Vector3(b.y0, b.y1, b.yaw ?? 0) : new THREE.Vector3())) },
       uH: { value: m.height },
+      ...holeUniforms,
     },
     vertexShader: /* glsl */ `
-attribute vec3 tone; attribute float look; attribute vec3 local;
-varying vec3 vP; varying vec3 vN; varying vec3 vT; varying float vL; varying vec3 vQ;
-void main(){ vP = position; vN = normal; vT = tone; vL = look; vQ = local; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+attribute vec3 tone; attribute float look; attribute vec3 local; attribute vec2 wuv;
+varying vec3 vP; varying vec3 vN; varying vec3 vT; varying float vL; varying vec3 vQ; varying vec2 vW;
+void main(){ vW = wuv; vP = position; vN = normal; vT = tone; vL = look; vQ = local; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-varying vec3 vP; varying vec3 vN; varying vec3 vT; varying float vL; varying vec3 vQ;
+varying vec3 vP; varying vec3 vN; varying vec3 vT; varying float vL; varying vec3 vQ; varying vec2 vW;
 uniform vec4 uBox[${MAX_BOXES}]; uniform vec3 uBoxY[${MAX_BOXES}]; uniform float uH;
 ${GLSL_NOISE}
+${BRICK_GLSL}
 // Pehmeä varjo huonekalun alla ja vieressä.
 float contact(vec3 p, vec3 n){
   float o = 1.0;
@@ -87,6 +108,7 @@ void main(){
   else if (vL < 7.5) c = vec3(.05,.06,.08) + vec3(.1,.12,.16) * smoothstep(-0.4, 0.6, vQ.x + vQ.y);
   else if (vL < 8.5) c *= 0.9 + 0.12 * n3(vec3(vQ.x * 2.0, vQ.y * 90.0, vQ.z * 2.0));
   else if (vL < 9.5) { // seinä: paneeli ja maali
+    if (isHole(vW)) discard;
     float pan = 0.92;
     c = vP.y < pan ? vec3(.86,.85,.80) : vec3(.80,.73,.60);
     if (vP.y < pan) { float u = abs(n.x) > 0.5 ? vP.z : vP.x; c *= 0.8 + 0.2 * smoothstep(0.0, 0.006, min(fract(u / 0.12), 1.0 - fract(u / 0.12)) * 0.12); }
@@ -105,8 +127,13 @@ void main(){
 }`,
   });
   const geos: THREE.BufferGeometry[] = [];
-  const add = (geo: THREE.BufferGeometry, look: number, tone: THREE.Color, m4?: THREE.Matrix4) => {
+  const add = (geo: THREE.BufferGeometry, look: number, tone: THREE.Color, m4?: THREE.Matrix4, run = -1, len = 0) => {
     const n = geo.getAttribute('position').count;
+    // Seinän oma koordinaatisto reikiä varten: juokseva matka ja korkeus.
+    const w = new Float32Array(n * 2);
+    const q = geo.getAttribute('position');
+    if (run >= 0) for (let i = 0; i < n; i++) w.set([run + len / 2 + q.getX(i), q.getY(i) + m.height / 2], i * 2);
+    geo.setAttribute('wuv', new THREE.BufferAttribute(w, 2));
     geo.setAttribute('local', geo.getAttribute('position').clone());
     if (m4) geo.applyMatrix4(m4);
     geo.setAttribute('look', new THREE.BufferAttribute(new Float32Array(n).fill(look), 1));
@@ -133,6 +160,7 @@ void main(){
   const raw = (hex: string) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
   add(flip(floor.clone()), 0, raw('#ffffff'));
   add(floor.clone().translate(0, m.height, 0), 10, raw('#ffffff'));
+  let run = 0;
   m.corners.forEach((a, i) => {
     const b = m.corners[(i + 1) % m.corners.length];
     const l = Math.hypot(b.x - a.x, b.z - a.z);
@@ -140,7 +168,8 @@ void main(){
     const nx = -(b.z - a.z) / l;
     const nz = (b.x - a.x) / l;
     const mt = new THREE.Matrix4().makeRotationY(Math.atan2(nx, nz)).setPosition((a.x + b.x) / 2, m.height / 2, (a.z + b.z) / 2);
-    add(w, 9, raw('#ffffff'), mt);
+    add(w, 9, raw('#ffffff'), mt, run, l);
+    run += l;
   });
   for (const b of m.boxes) {
     const [look, hex] = LOOKS[b.look];
@@ -152,7 +181,7 @@ void main(){
   // Yhteen verkkoon.
   const total = geos.reduce((n, x) => n + x.getAttribute('position').count, 0);
   const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'local', 'tone', 'look']) {
+  for (const name of ['position', 'normal', 'local', 'tone', 'look', 'wuv']) {
     const size = geos[0].getAttribute(name).itemSize;
     const arr = new Float32Array(total * size);
     let o = 0;

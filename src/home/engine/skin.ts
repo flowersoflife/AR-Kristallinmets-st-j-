@@ -59,7 +59,7 @@ export function roomGeometry(home: Home, lift = 0): THREE.BufferGeometry {
       kind.push(SURFACE.wall);
       uv.push(run + u, y);
     }
-    idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     run += l;
   }
   const g = new THREE.BufferGeometry();
@@ -143,6 +143,9 @@ uniform float uClock;
 uniform vec4 uGlowAt[${MAX_GLOWS}];
 uniform vec4 uGlowC[${MAX_GLOWS}];
 ${GLSL_NOISE}
+// Pelin valot ja varjo tässä pisteessä, paint-funktion käytettäväksi.
+vec3 gLit;
+float gShade;
 ${paint?.glsl ?? 'void paint(vec3 p, vec3 n, float kind, vec2 wuv, inout vec3 add, inout float dark){}'}`,
         )
         .replace(
@@ -165,6 +168,8 @@ float bright = max(lit.r, max(lit.g, lit.b));
 float dark = uDark * exp(-2.4 * bright);
 dark = 1.0 - (1.0 - dark) * (1.0 - sh * uShadow * (1.0 - 0.45 * uDark) * exp(-1.2 * bright));
 vec3 add = lit * (0.10 + 0.10 * uDark) + uNight * dark;
+gLit = lit;
+gShade = sh;
 paint(vP, n, vKind, vWuv, add, dark);
 gl_FragColor = vec4(add, clamp(dark, 0.0, 1.0));`,
         )

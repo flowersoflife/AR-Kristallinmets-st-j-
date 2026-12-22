@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Sisäpelien koepelaus</title>
+<script type="module">
+// Kehitystyökalu: avaa sisäpelin suoraan mallihuoneessa. ?huone=living&peli=liesi&manual
+import { playHome } from '/src/home/index.ts';
+const q = new URLSearchParams(location.search);
+await playHome('free', q.get('peli') ?? undefined);
+</script>

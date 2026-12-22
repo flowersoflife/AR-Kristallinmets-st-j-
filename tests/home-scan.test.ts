@@ -4,6 +4,7 @@ import { surfaceNets } from '../src/home/scan/nets';
 import { type ScanShape, fromHome, homeFromBoxes, homeFromScan } from '../src/home/scan/build';
 import { Home, distanceField } from '../src/home/scan/home';
 import { BEDROOM, EMPTY, KITCHEN, LIVING, MODELS, type RoomModel } from '../src/home/scan/rooms';
+import { roomGeometry } from '../src/home/engine/skin';
 import { walkScan } from './depthsim';
 
 const model = (m: RoomModel) => new Home(homeFromBoxes(m.corners, m.height, m.boxes));
@@ -113,4 +114,24 @@ describe('mittaus kohinaisista syvyyskuvista', () => {
     expect(h.surfaces.length).toBe(0);
     expect(h.floor.area).toBeGreaterThan(8);
   });
+});
+
+it('huoneen seinät, lattia ja katto näkyvät sisältä päin', () => {
+  for (const m of Object.values(MODELS)) {
+    const g = roomGeometry(new Home(homeFromBoxes(m.corners, m.height, m.boxes)));
+    const p = g.getAttribute('position');
+    const n = g.getAttribute('normal');
+    const k = g.getAttribute('kind');
+    const ix = g.getIndex()!;
+    let bad = 0;
+    for (let i = 0; i < ix.count; i += 3) {
+      const [a, b, c] = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
+      if (k.getX(a) === 3) continue;
+      const u = [p.getX(b) - p.getX(a), p.getY(b) - p.getY(a), p.getZ(b) - p.getZ(a)];
+      const v = [p.getX(c) - p.getX(a), p.getY(c) - p.getY(a), p.getZ(c) - p.getZ(a)];
+      const d = (u[1] * v[2] - u[2] * v[1]) * n.getX(a) + (u[2] * v[0] - u[0] * v[2]) * n.getY(a) + (u[0] * v[1] - u[1] * v[0]) * n.getZ(a);
+      if (d <= 0) bad++;
+    }
+    expect(bad).toBe(0);
+  }
 });

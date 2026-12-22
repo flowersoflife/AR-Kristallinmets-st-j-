@@ -1,6 +1,7 @@
 import { GAMES, type LaunchContext, playGame } from './index';
 import type { GameInfo } from './stage';
 import { chromeLink, isSamsungBrowser } from '../room/browser';
+import { HOME_INFO } from '../home/info';
 import { ROOM_INFO } from '../room/info';
 import { BOLT_INFO } from '../bolt/info';
 import { newGameCode } from '../duel/rules';
@@ -36,6 +37,10 @@ export class GameMenu {
     for (const g of GAMES) list.append(this.card(g, () => this.openSheet(g)));
     const indoor = h('div', 'g-cards');
     indoor.append(this.card(ROOM_INFO, () => void this.openRoomSheet()));
+    const home = h('div', 'g-cards');
+    const big = this.card(HOME_INFO, () => void this.openHomeSheet());
+    big.classList.add('wide');
+    home.append(big);
     const table = h('div', 'g-cards');
     for (const g of TABLE_GAMES) table.append(this.card(g, () => void this.openTableSheet(g)));
     const versus = h('div', 'g-cards');
@@ -50,7 +55,7 @@ export class GameMenu {
       });
       old.append(b);
     }
-    this.root.append(head, h('h2', '', 'Kavereita vastaan'), versus, h('h2', '', 'Pöydällä'), table, h('h2', '', 'Koko huoneessa'), indoor, h('h2', '', 'Ulkona'), list, old);
+    this.root.append(head, h('h2', '', 'Sisällä'), home, h('h2', '', 'Kavereita vastaan'), versus, h('h2', '', 'Pöydällä'), table, h('h2', '', 'Koko huoneessa'), indoor, h('h2', '', 'Ulkona'), list, old);
     this.sheet.className = 'g-sheet';
     this.sheet.addEventListener('close', () => clearInterval(this.gpsTimer));
     document.body.append(this.root, this.sheet);
@@ -188,6 +193,73 @@ export class GameMenu {
     };
     auto.addEventListener('click', () => void run('xr'));
     manual.addEventListener('click', () => void run('gyro'));
+  }
+
+  /** Sisäpelikokoelman aloitus: huone mitataan AR:llä tai pelataan mallihuoneessa. start = suoraan yhteen peliin. */
+  async openHomeSheet(start = '', error = ''): Promise<void> {
+    const s = this.sheet;
+    clearInterval(this.gpsTimer);
+    s.style.setProperty('--accent', HOME_INFO.accent);
+    const how = h('ol');
+    HOME_INFO.how.forEach((t) => how.append(h('li', '', t)));
+    const status = h('p', 'g-gps', 'Ladataan pelejä…');
+    const auto = h('button', '', 'Mittaa huone') as HTMLButtonElement;
+    const model = h('button', 'secondary', 'Kokeile mallihuoneessa') as HTMLButtonElement;
+    const close = h('button', 'g-round g-close', '✕');
+    close.addEventListener('click', () => s.close());
+    auto.disabled = model.disabled = true;
+    const row = h('div', 'buttons');
+    row.append(model, auto);
+    s.replaceChildren(close, h('h2', '', HOME_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), status, row, h('p', 'g-note', 'Raivaa lattialle hieman tilaa ja sytytä valot: puhelin näkee huoneen paremmin. Liiku rauhallisesti ja katso myös eteesi.'));
+    if (!s.open) s.showModal();
+    // Koodi ja mallit ladataan etukäteen, koska AR pitää käynnistää heti napin painalluksesta.
+    let home: typeof import('../home');
+    try {
+      home = await import('../home');
+      await home.preloadHome();
+    } catch {
+      status.textContent = 'Pelit eivät latautuneet. Tarkista verkkoyhteys ja avaa tämä uudelleen.';
+      return;
+    }
+    const ok = await home.xrSupported();
+    const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    status.textContent = ok
+      ? 'Puhelimesi tukee huoneen mittausta.'
+      : phone
+        ? 'Tämä laite tai selain ei tue huoneen mittausta. Androidin Chromessa se toimii. Voit silti pelata mallihuoneessa.'
+        : 'Tietokoneella pelataan mallihuoneessa. Vedä hiirellä katsoaksesi ja kävele W, A, S ja D -näppäimillä.';
+    auto.hidden = !ok;
+    auto.disabled = model.disabled = false;
+    if (!ok) model.className = '';
+    if (/Android/i.test(navigator.userAgent) && (isSamsungBrowser() || error)) {
+      const chrome = h('button', '', 'Avaa Chromessa');
+      chrome.addEventListener('click', () => (location.href = chromeLink(location.href, 'koti', start)));
+      row.append(chrome);
+      if (isSamsungBrowser()) {
+        auto.hidden = true;
+        model.className = 'secondary';
+        status.textContent = 'Tämä sivu on auki Samsungin selaimessa, jossa AR voi jäädä mustaksi. Avaa pelit Chromessa.';
+      }
+    }
+    const run = async (mode: 'xr' | 'free') => {
+      const game = home.playHome(mode, start || undefined);
+      s.close();
+      this.hide();
+      this.ctx.onBusy(true);
+      let failed = '';
+      try {
+        await game;
+      } catch (e) {
+        console.error(e);
+        failed = `Peli ei käynnistynyt (${(e as Error).message}). Avaa peli Chromessa tai kokeile mallihuoneessa.`;
+      } finally {
+        this.ctx.onBusy(false);
+        this.show();
+      }
+      if (failed) void this.openHomeSheet(start, failed);
+    };
+    auto.addEventListener('click', () => void run('xr'));
+    model.addEventListener('click', () => void run('free'));
   }
 
   /** Pöytäpelin aloitus: pöytä tunnistetaan, tai lauta asetetaan käsin paikallaan istuen. */

@@ -268,7 +268,7 @@ export class Toys {
 
   constructor(
     readonly data: ToyData,
-    max = 900,
+    max = 1500,
   ) {
     this.mesh = new THREE.BatchedMesh(max, data.head.nv, data.head.ni, toyMaterial());
     this.mesh.perObjectFrustumCulled = false;

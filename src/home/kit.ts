@@ -1,0 +1,281 @@
+import type { Orchestra } from './engine/audio';
+import { TUNES } from './engine/audio';
+import { MOODS, type Stage } from './engine/stage';
+import { type Ui, h, icon, pic, stars } from './engine/ui';
+import type { Home } from './scan/home';
+
+export interface Level {
+  name: string;
+  goal: string;
+}
+export interface Outcome {
+  won: boolean;
+  stars: number;
+  title: string;
+  text: string;
+  rows?: [string, string][];
+  /** Vertailuluku ennätykselle; suurempi on parempi. */
+  score?: number;
+  hero?: string;
+}
+/** Käynnissä oleva peli. */
+export interface Run {
+  update(dt: number): void;
+  dispose(): void;
+}
+export interface Ctx {
+  st: Stage;
+  ui: Ui;
+  snd: Orchestra;
+  home: Home;
+  /** Kaksi pelaajaa samalla puhelimella. */
+  duo: boolean;
+  /** Peli päättyi. */
+  end(o: Outcome): void;
+}
+export interface GameDef {
+  id: string;
+  title: string;
+  tagline: string;
+  accent: string;
+  /** Tuloskortin hahmo ja kansikuva public/home/cards/<id>.webp. */
+  hero: string;
+  tune: string;
+  how: { pic?: string; icon?: string; text: string }[];
+  levels: Level[];
+  /** Kaksinpelin nimi, jos peliä voi pelata kahdestaan samalla puhelimella. */
+  duo?: string;
+  start(c: Ctx, level: number): Run;
+}
+
+interface Save {
+  stars: number[];
+  best: number[];
+  seen?: boolean;
+}
+const KEY = (id: string) => `koti-${id}`;
+export function load(id: string): Save {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY(id)) ?? '') as Save;
+    if (Array.isArray(s.stars) && Array.isArray(s.best)) return s;
+  } catch {
+    /* ei vielä pelattu */
+  }
+  return { stars: [], best: [] };
+}
+const store = (id: string, s: Save) => localStorage.setItem(KEY(id), JSON.stringify(s));
+export const total = (id: string): number => load(id).stars.reduce((a, b) => a + (b || 0), 0);
+
+/** Odottaa valintaa; sulkeutuminen (null) voittaa aina. */
+type Pick<T> = (v: T) => void;
+const choose = <T>(build: (pick: Pick<T>) => void, closed: Promise<null>): Promise<T | null> => Promise.race([new Promise<T>(build), closed]);
+
+export class Shell {
+  private paused = false;
+  constructor(
+    readonly st: Stage,
+    readonly ui: Ui,
+    readonly snd: Orchestra,
+    readonly closed: Promise<null>,
+  ) {
+    ui.onTap = () => snd.sfx('tap');
+  }
+
+  private btn(text: string, cls: string, f: () => void, ic = ''): HTMLButtonElement {
+    const b = this.ui.button(`hk-btn${cls ? '.' + cls : ''}`, ic ? icon(ic) : null, text);
+    b.addEventListener('click', f);
+    return b;
+  }
+
+  /** Pelivalikko. rooms: mallihuoneen vaihto, kun AR:ää ei ole. */
+  hub(games: GameDef[], extra: { label: string; icon: string; id: string }[]): Promise<string | null> {
+    const { ui } = this;
+    ui.accent('#e0452f');
+    this.snd.play(TUNES.hub);
+    this.snd.heat = 0.3;
+    return choose<string>((pick) => {
+      const cards = games.map((g, i) => {
+        const n = total(g.id);
+        const b = ui.button('hk-game', this.card(g), h('b', g.title), h('span', g.tagline), n ? h('i', icon('star'), String(n)) : null);
+        b.style.setProperty('--accent', g.accent);
+        b.style.animationDelay = `${i * 45}ms`;
+        b.addEventListener('click', () => pick(g.id));
+        return b;
+      });
+      const all = games.reduce((s, g) => s + total(g.id), 0);
+      const row = h('div.hk-row', ...extra.map((x) => this.btn(x.label, 'soft.small', () => pick(x.id), x.icon)));
+      ui.show(h('h1.hk-logo', 'Neljän seinän sisällä', h('small', all ? `Tähtiä ${all} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}` : 'Kuusi strategiapeliä, joiden kenttä on oma huoneesi')), h('div.hk-games', ...cards), row);
+    }, this.closed);
+  }
+  private card(g: GameDef): HTMLImageElement {
+    const i = document.createElement('img');
+    i.src = `${import.meta.env.BASE_URL}home/cards/${g.id}.webp`;
+    i.alt = '';
+    i.className = 'hk-pic';
+    i.addEventListener('error', () => {
+      i.src = pic(g.hero).src;
+      i.style.objectFit = 'contain';
+    }, { once: true });
+    return i;
+  }
+
+  /** Tasovalikko. Paluuarvo: taso, −1 = takaisin; duo = kaksinpeli. */
+  levels(g: GameDef): Promise<{ level: number; duo: boolean } | null> {
+    const { ui } = this;
+    ui.accent(g.accent);
+    const s = load(g.id);
+    const done = s.stars.filter((x) => x > 0).length;
+    return choose<{ level: number; duo: boolean }>((pick) => {
+      const next = g.levels.findIndex((_, i) => !s.stars[i]);
+      const list = g.levels.map((l, i) => {
+        // Yhden tason saa aina ohittaa, jos se tuntuu liian vaikealta.
+        const open = i <= done + 1;
+        const b = ui.button(`hk-level${open ? '' : '.locked'}${i === next ? '.next' : ''}`, h('b', String(i + 1)), h('span', l.name, h('small', l.goal)), open ? stars(s.stars[i] ?? 0) : icon('lock'));
+        b.disabled = !open;
+        b.addEventListener('click', () => pick({ level: i, duo: false }));
+        return b;
+      });
+      const how = this.btn('Näin pelaat', 'soft.small', () => void this.how(g).then(() => ui.show(panel)), 'help');
+      const panel = h(
+        'div.hk-panel',
+        h('div.hk-ribbon', g.title),
+        h('p', g.tagline),
+        h('div.hk-levels', ...list),
+        g.duo ? h('div.hk-row', this.btn(g.duo, 'accent.small', () => pick({ level: 0, duo: true }), 'duo')) : null,
+        h('div.hk-row', this.btn('Takaisin', 'soft.small', () => pick({ level: -1, duo: false }), 'back'), how),
+      );
+      ui.show(panel);
+    }, this.closed);
+  }
+
+  /** Ohjekortti. */
+  how(g: GameDef): Promise<true | null> {
+    const s = load(g.id);
+    s.seen = true;
+    store(g.id, s);
+    return choose<true>((pick) => {
+      this.ui.accent(g.accent);
+      this.ui.show(
+        h(
+          'div.hk-panel',
+          h('div.hk-ribbon', 'Näin pelaat'),
+          h('div.hk-how', ...g.how.map((x) => h('div', x.pic ? pic(x.pic) : icon(x.icon ?? 'target'), h('span', x.text)))),
+          h('div.hk-row', this.btn('Selvä!', '', () => pick(true))),
+        ),
+      );
+    }, this.closed);
+  }
+
+  /** Pelaa yhden tason loppuun. */
+  async play(g: GameDef, level: number, duo: boolean, home: Home): Promise<'menu' | 'again' | 'next' | null> {
+    const { ui, st, snd } = this;
+    if (!load(g.id).seen && !(await this.how(g))) return null;
+    ui.hide();
+    ui.clear();
+    ui.accent(g.accent);
+    st.handler = {};
+    st.speed = 1;
+    snd.heat = 0.3;
+    snd.play(TUNES[g.tune] ?? null);
+    let over!: (o: Outcome) => void;
+    const result = new Promise<Outcome>((res) => (over = res));
+    const run = g.start({ st, ui, snd, home, duo, end: (o) => over(o) }, level);
+    if (new URLSearchParams(location.search).has('manual')) Object.assign(window, { kotiRun: run });
+    this.paused = false;
+    let lost = 0;
+    st.onFrame = (dt) => {
+      // Paikannuksen katkos pysäyttää pelin, jottei pelaaja häviä sen takia.
+      lost = st.driver.lost ? lost + dt : 0;
+      const stop = this.paused || lost > 0.6;
+      if (lost > 0.6) ui.say('Paikannus hukassa. Näytä puhelimelle huonetta, niin peli jatkuu.', 1);
+      run.update(stop ? 0 : Math.min(dt, 0.066));
+      ui.frame(st, dt);
+    };
+    const menu = new Promise<'menu' | 'again'>((res) => {
+      ui.closeBtn.onclick = () => {
+        if (this.paused) return;
+        this.paused = true;
+        void this.pause(g).then((r) => {
+          this.paused = false;
+          if (r === 'go') ui.hide();
+          else if (r) res(r);
+        });
+      };
+    });
+    const r = await Promise.race([result, menu, this.closed]);
+    ui.closeBtn.onclick = null;
+    if (r === null || typeof r === 'string') {
+      st.onFrame = null;
+      st.handler = {};
+      run.dispose();
+      ui.clear();
+      st.fx.clear();
+      return r;
+    }
+    // Loppuhetki jää elämään kortin taustalle.
+    st.handler = {};
+    st.onFrame = (dt) => {
+      run.update(dt);
+      ui.frame(st, dt);
+    };
+    snd.play(null);
+    snd.sfx(r.won ? 'win' : 'lose');
+    if (!duo) {
+      const s = load(g.id);
+      s.stars[level] = Math.max(s.stars[level] ?? 0, r.stars);
+      s.best[level] = Math.max(s.best[level] ?? 0, r.score ?? 0);
+      for (let i = 0; i < level; i++) s.stars[i] ??= 0;
+      store(g.id, s);
+    }
+    await new Promise((res) => setTimeout(res, 1300));
+    ui.clear();
+    const out = await this.result(g, level, duo, r);
+    st.onFrame = null;
+    run.dispose();
+    st.fx.clear();
+    ui.hide();
+    return out;
+  }
+
+  private pause(g: GameDef): Promise<'go' | 'again' | 'menu' | null> {
+    return choose<'go' | 'again' | 'menu'>((pick) => {
+      this.ui.show(
+        h(
+          'div.hk-panel',
+          h('div.hk-ribbon', 'Tauko'),
+          h('p', g.title),
+          h('div.hk-levels', this.btn('Jatka', '', () => pick('go'), 'next'), this.btn('Aloita alusta', 'soft', () => pick('again'), 'again'), this.btn('Valikkoon', 'soft', () => pick('menu'), 'back')),
+        ),
+      );
+    }, this.closed);
+  }
+
+  private result(g: GameDef, level: number, duo: boolean, o: Outcome): Promise<'menu' | 'again' | 'next' | null> {
+    const more = !duo && o.won && level + 1 < g.levels.length;
+    return choose<'menu' | 'again' | 'next'>((pick) => {
+      const big = h('div.hk-bigstars', ...[0, 1, 2].map((i) => {
+        const s = icon('star', i < o.stars ? 'on' : '');
+        s.style.animationDelay = `${0.35 + i * 0.28}s`;
+        if (i < o.stars) setTimeout(() => this.snd.sfx('star', 0.9, 1 + i * 0.12), 420 + i * 280);
+        return s;
+      }));
+      this.ui.show(
+        h(
+          'div.hk-panel',
+          pic(o.hero ?? g.hero, 'hk-hero'),
+          h('h2', o.title),
+          duo ? null : big,
+          h('p', o.text),
+          o.rows?.length ? h('div.hk-table', ...o.rows.map(([a, b]) => h('div', a, h('b', b)))) : null,
+          h('div.hk-row', this.btn('Valikkoon', 'soft', () => pick('menu')), more ? this.btn('Seuraava', '', () => pick('next'), 'next') : this.btn('Uudestaan', '', () => pick('again'), 'again')),
+        ),
+      );
+    }, this.closed);
+  }
+
+  /** Näyttämö rauhalliseksi valikon ajaksi. */
+  rest(): void {
+    this.st.setMood(MOODS.dusk);
+    this.st.handler = {};
+  }
+}
