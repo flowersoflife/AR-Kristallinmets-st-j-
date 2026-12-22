@@ -205,7 +205,8 @@ export class Particles {
   readonly points: THREE.Points;
   private i = 0;
   private readonly a: THREE.BufferAttribute[];
-  constructor(private readonly max = 2000) {
+  /** near = etäisyys (m), jota lähempänä hiukkaset himmenevät; pöytäpeleissä pienempi. */
+  constructor(private readonly max = 2000, near = 1.2) {
     const g = new THREE.BufferGeometry();
     const mk = (name: string, size: number) => {
       const b = new THREE.BufferAttribute(new Float32Array(max * size), size);
@@ -216,16 +217,16 @@ export class Particles {
     this.a = [mk('position', 3), mk('aV', 4), mk('aM', 4), mk('aC', 3)];
     (this.a[2].array as Float32Array).fill(-100);
     const m = premultMat(
-      `attribute vec4 aV,aM; attribute vec3 aC; uniform float uPx; varying vec4 vC; void main(){
+      `attribute vec4 aV,aM; attribute vec3 aC; uniform float uPx,uNear; varying vec4 vC; void main(){
         float age=uT-aM.x, k=age/max(aM.y,.001);
         if(age<0.||k>1.||aM.y<=0.){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; }
         vec3 p=position+aV.xyz*(1.-exp(-1.8*age))/1.8; p.y-=.5*aM.w*age*age;
         vec4 mv=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
         float f=smoothstep(0.,.08,k)*(1.-k)*(1.-k*.3);
-        vC=vec4(aC*f*smoothstep(.2,1.2,-mv.z),aV.w*f);
+        vC=vec4(aC*f*smoothstep(uNear*.17,uNear,-mv.z),aV.w*f);
         gl_PointSize=min(aM.z*(1.-.4*k)*uPx/max(-mv.z,.1),uPx*.5); }`,
       `varying vec4 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; float i=exp(-r*r*5.)*(1.-smoothstep(.75,1.,r)); gl_FragColor=vec4(vC.rgb*i*1.5,vC.a*i); }`,
-      {},
+      { uNear: { value: near } },
     );
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false;

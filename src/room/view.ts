@@ -80,6 +80,15 @@ export function requestXr(root: HTMLElement, cameraAccess = false): Promise<XRSe
   } as XRSessionInit);
 }
 
+/** Kevyempi istunto pöytäpeleille: pinnat, osumatesti ja ankkuri, joka pitää pelin kiinni pöydässä. */
+export function requestTableXr(root: HTMLElement): Promise<XRSession> {
+  return navigator.xr!.requestSession('immersive-ar', {
+    requiredFeatures: ['dom-overlay'],
+    optionalFeatures: ['plane-detection', 'hit-test', 'anchors'],
+    domOverlay: { root },
+  } as XRSessionInit);
+}
+
 /** Hieman alle täyden tarkkuuden: kamerakuva pysyy terävänä, vain pelin kerros kevenee. */
 const XR_SCALE = 0.8;
 
@@ -106,6 +115,11 @@ export class XrView implements RoomView {
   private seen: SeenPlane[] = [];
   private floor: number | null = null;
   private hitSource: XRHitTestSource | null = null;
+  /** Vaakapinnan piste ruudun keskellä osumatestistä; toimii ennen kuin tasoja on tunnistettu. */
+  centre: THREE.Vector3 | null = null;
+  private pinWanted: THREE.Matrix4 | null = null;
+  private anchor: XRAnchor | null = null;
+  private anchorAsked = false;
   private last = 0;
   private ended = false;
   private firstPose: (() => void) | null = null;
@@ -159,8 +173,10 @@ export class XrView implements RoomView {
     const xrCam = (pose?.views[0] as (XRView & { camera?: object }) | undefined)?.camera;
     const texture = xrCam && this.renderer.xr.getCameraTexture(xrCam as never);
     this.photo = texture ? { texture, crop: FULL } : null;
+    this.followPin(frame, ref);
     if (this.scanning) {
       this.readPlanes(frame, ref);
+      this.readCentre(frame, ref);
       if (pose && !this.lost) this.readDepth(frame, pose, dt);
     }
     this.onFrame?.(dt);
@@ -192,6 +208,40 @@ export class XrView implements RoomView {
     else if (this.hitSource && !this.lost) {
       const m = frame.getHitTestResults(this.hitSource)[0]?.getPose(ref)?.transform.matrix;
       if (m && m[5] > 0.95 && m[13] < cam - 0.8) this.floor = Math.min(this.floor ?? Infinity, m[13]);
+    }
+  }
+
+  private readCentre(frame: XRFrame, ref: XRReferenceSpace): void {
+    this.centre = null;
+    if (!this.hitSource || this.lost) return;
+    const m = frame.getHitTestResults(this.hitSource)[0]?.getPose(ref)?.transform.matrix;
+    if (m && m[5] > 0.95) this.centre = new THREE.Vector3(m[12], m[13], m[14]);
+  }
+
+  /** Kiinnittää matriisin oikeaan maailmaan. Kun puhelin tarkentaa paikannustaan, matriisi seuraa mukana. */
+  pin(m: THREE.Matrix4): void {
+    this.pinWanted = m;
+  }
+  private followPin(frame: XRFrame, ref: XRReferenceSpace): void {
+    const m = this.pinWanted;
+    if (!m || this.lost) return;
+    if (this.anchor) {
+      const pose = frame.trackedAnchors?.has(this.anchor) !== false && frame.getPose(this.anchor.anchorSpace, ref);
+      if (pose) m.fromArray(pose.transform.matrix);
+      return;
+    }
+    if (this.anchorAsked || !frame.createAnchor) return;
+    this.anchorAsked = true;
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    m.decompose(p, q, new THREE.Vector3());
+    try {
+      frame
+        .createAnchor(new XRRigidTransform({ x: p.x, y: p.y, z: p.z }, { x: q.x, y: q.y, z: q.z, w: q.w }), ref)
+        ?.then((a) => (this.anchor = a))
+        .catch(() => {});
+    } catch {
+      /* ankkuri on vain vakautta varten, peli toimii ilmankin */
     }
   }
 

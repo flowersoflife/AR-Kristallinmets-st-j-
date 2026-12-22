@@ -2,6 +2,7 @@ import { GAMES, type LaunchContext, playGame } from './index';
 import type { GameInfo } from './stage';
 import { chromeLink, isSamsungBrowser } from '../room/browser';
 import { ROOM_INFO } from '../room/info';
+import { TABLE_GAMES, type TableInfo } from '../table/info';
 
 const HANDS_KEY = 'huonepeliKasi';
 
@@ -27,11 +28,13 @@ export class GameMenu {
 
   constructor(private readonly ctx: MenuContext) {
     const head = h('header');
-    head.append(h('h1', '', 'Pellon pelit'), h('p', '', 'Lähde ulos, nosta puhelin ja katso mitä pellolla on. Tai jää sisään ja katso, mitä seinien takana on.'));
+    head.append(h('h1', '', 'Pellon pelit'), h('p', '', 'Lähde ulos, nosta puhelin ja katso mitä pellolla on. Tai jää sisään: pelit syntyvät pöydällesi ja huoneesi seiniin.'));
     const list = h('div', 'g-cards');
     for (const g of GAMES) list.append(this.card(g, () => this.openSheet(g)));
     const indoor = h('div', 'g-cards');
     indoor.append(this.card(ROOM_INFO, () => void this.openRoomSheet()));
+    const table = h('div', 'g-cards');
+    for (const g of TABLE_GAMES) table.append(this.card(g, () => void this.openTableSheet(g)));
     const old = h('div', 'g-classics');
     for (const c of ctx.classics) {
       const b = h('button', 'secondary');
@@ -42,7 +45,7 @@ export class GameMenu {
       });
       old.append(b);
     }
-    this.root.append(head, h('h2', '', 'Sisällä'), indoor, h('h2', '', 'Ulkona'), list, old);
+    this.root.append(head, h('h2', '', 'Pöydällä'), table, h('h2', '', 'Koko huoneessa'), indoor, h('h2', '', 'Ulkona'), list, old);
     this.sheet.className = 'g-sheet';
     this.sheet.addEventListener('close', () => clearInterval(this.gpsTimer));
     document.body.append(this.root, this.sheet);
@@ -177,6 +180,71 @@ export class GameMenu {
         this.show();
       }
       if (failed) void this.openRoomSheet(failed);
+    };
+    auto.addEventListener('click', () => void run('xr'));
+    manual.addEventListener('click', () => void run('gyro'));
+  }
+
+  /** Pöytäpelin aloitus: pöytä tunnistetaan, tai lauta asetetaan käsin paikallaan istuen. */
+  async openTableSheet(g: TableInfo, error = ''): Promise<void> {
+    const s = this.sheet;
+    clearInterval(this.gpsTimer);
+    s.style.setProperty('--accent', g.accent);
+    const how = h('ol');
+    g.how.forEach((t) => how.append(h('li', '', t)));
+    const status = h('p', 'g-gps', 'Tarkistetaan, tukeeko puhelin pöydän tunnistusta…');
+    const auto = h('button', '', 'Etsi pöytä') as HTMLButtonElement;
+    const manual = h('button', 'secondary', 'Ilman tunnistusta') as HTMLButtonElement;
+    const close = h('button', 'g-round g-close', '✕');
+    close.addEventListener('click', () => s.close());
+    auto.disabled = manual.disabled = true;
+    const row = h('div', 'buttons');
+    row.append(manual, auto);
+    s.replaceChildren(close, h('h2', '', g.title), how, ...(error ? [h('p', 'g-error', error)] : []), status, row, h('p', 'g-note', 'Tyhjennä pöydältä noin 60 × 60 cm. Kuviollinen tai puinen pinta löytyy helpommin kuin valkoinen tai lasinen.'));
+    if (!s.open) s.showModal();
+    // Koodi ladataan etukäteen, koska AR pitää käynnistää heti napin painalluksesta.
+    void g.load().catch(() => {});
+    const table = await import('../table');
+    const ok = await table.xrSupported();
+    // Tietokoneella ilman AR:ää peli käyttää mallipöytää.
+    const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    status.textContent = ok
+      ? 'Puhelimesi tukee pöydän tunnistusta. Voit kiertää pöytää pelin aikana.'
+      : phone
+        ? 'Tämä laite tai selain ei tue pöydän tunnistusta. Androidin Chromessa se toimii. Voit silti pelata paikallasi istuen.'
+        : 'Tietokoneella peli aukeaa mallipöydälle. Hiiren oikea nappi kiertää kuvaa, rulla lähentää.';
+    if (!ok && !phone) manual.textContent = 'Pelaa mallipöydällä';
+    auto.hidden = !ok;
+    auto.disabled = manual.disabled = false;
+    if (!ok) manual.className = '';
+    if (/Android/i.test(navigator.userAgent) && (isSamsungBrowser() || error)) {
+      const chrome = h('button', '', 'Avaa Chromessa');
+      chrome.addEventListener('click', () => (location.href = chromeLink(location.href, 'poyta', g.id)));
+      row.append(chrome);
+      if (isSamsungBrowser()) {
+        auto.hidden = true;
+        manual.className = 'secondary';
+        status.textContent = 'Tämä sivu on auki Samsungin selaimessa, jossa AR voi jäädä mustaksi. Avaa peli Chromessa.';
+      }
+    }
+    const run = async (mode: 'xr' | 'gyro') => {
+      const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+      if (mode === 'gyro') void DOE.requestPermission?.().catch(() => {});
+      const game = table.playTable(g, this.ctx.orientation, mode);
+      s.close();
+      this.hide();
+      this.ctx.onBusy(true);
+      let failed = '';
+      try {
+        await game;
+      } catch (e) {
+        console.error(e);
+        failed = `Peli ei käynnistynyt (${(e as Error).message}). Avaa peli Chromessa tai kokeile ilman tunnistusta.`;
+      } finally {
+        this.ctx.onBusy(false);
+        this.show();
+      }
+      if (failed) void this.openTableSheet(g, failed);
     };
     auto.addEventListener('click', () => void run('xr'));
     manual.addEventListener('click', () => void run('gyro'));

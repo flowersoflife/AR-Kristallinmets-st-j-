@@ -14,6 +14,16 @@ Peli aukeaa valikkoon. Jokaisen pelin voi pelata ulkona GPS:llä tai kokeilla si
 - **Virvatulten piiritys** – kävelyreitti piirtää valomuurin; suljettu kehä vangitsee sisällä olevat virvatulet.
 - **Uponnut pelto** – valokuvasafari merenpohjaksi muuttuneella pellolla, happi täytetään kuplalähteillä.
 
+## Pöytäpelit
+
+Peli rakentuu oikean pöydän päälle. Androidin Chromessa pöytä tunnistetaan (WebXR `plane-detection`, varalla `hit-test`), ja ankkuri pitää pelin paikallaan. Ilman WebXR:ää lauta asetetaan käsin kameranäkymään, ja tietokoneella pelataan mallipöydällä. Osoite `?poyta=siege|marble|tower` avaa pelin aloituksen suoraan.
+
+- **Reunan yli** (`siege`) – hiidet kiipeävät pöydän oikean reunan yli, linnaa puolustetaan torneilla ja salamalla
+- **Kuilun kuula** (`marble`) – pöytään aukeaa kuilu, jonka päällä kallistellaan kuulalabyrinttia
+- **Torni kattoon** (`tower`) – kerrosten pinoaminen oikeaan huoneeseen
+
+Koodi on kansiossa `src/table`: `place.ts` etsii pöydän, `fit.ts` sovittaa laudan pöydän reunoihin, `kit.ts` sisältää varjot ja pöydän peiton, `game.ts` pelien yhteisen rajapinnan. Säännöt ovat erillään grafiikasta ja testattu: `siegeRules.ts`, `labyrinth.ts`, `stack.ts`.
+
 ## Seinien takana (sisäpeli)
 
 Huoneen seinät ja katto muutetaan tiilimuuriksi ja lattia kivilaatoiksi, joiden reiät paljastavat taivasmaailman. Koodi on kansiossa `src/room`:

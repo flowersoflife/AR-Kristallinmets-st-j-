@@ -21,6 +21,7 @@ import { OrientationTracker } from './sensors/orientation';
 import { DuelGame } from './duel/game';
 import { newGameCode } from './duel/rules';
 import { GameMenu } from './games/menu';
+import { TABLE_GAMES } from './table/info';
 
 /** Etäisyys, jolla kristallin voi kerätä. */
 const COLLECT_M = 10;
@@ -668,6 +669,7 @@ const menu = new GameMenu({
 });
 if (params.get('peli')) menu.hide();
 else if (params.has('seinat')) void menu.openRoomSheet();
+else if (params.has('poyta')) void menu.openTableSheet(TABLE_GAMES.find((g) => g.id === params.get('poyta')) ?? TABLE_GAMES[0]);
 $('btn-menu').addEventListener('click', () => menu.show());
 
 window.addEventListener('resize', resize);
