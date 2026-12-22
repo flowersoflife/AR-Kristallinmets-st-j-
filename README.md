@@ -43,6 +43,26 @@ Kokeilutila "Käsiohjaus ja lasitila" (rasti pelin aloituksessa):
 
 Ilman kameraa (tietokone) peli käyttää mallihuonetta; `?skannaa` pakottaa mittauksen myös silloin.
 
+## Neljän seinän sisällä (kuusi strategiapeliä omassa huoneessa)
+
+Huone mitataan kerran kiertämällä se puhelin kädessä, ja sen jälkeen samassa AR-istunnossa voi pelata mitä tahansa kuudesta pelistä. Pelikenttä on oikea huone: seinät, lattia ja huonekalujen tasot. Osoite `?koti` avaa kokoelman, `?koti=liesi` suoraan yhden pelin. Ilman WebXR:ää pelataan mallihuoneessa (neljä erilaista).
+
+- **Muurinmurtajat** (`liesi`) – viholliset murtautuvat oikeista seinistä läpi, ja kotiliettä puolustetaan huonekaluille sijoitetuilla tontuilla
+- **Hyllyjen herrat** (`hyllyt`) – kylät nousevat hyllyille, pöydille ja sohvalle; väki liitää alas nopeasti ja nousee ylös hitaasti
+- **Kevät ja Halla** (`kevat`) – huoneen pinnat vallataan kukilla ennen kuin jää ehtii ne peittää
+- **Linnasota** (`linna`) – katapulttitaistelu huonekalulta toiselle fysiikkamoottorilla
+- **Valon verkko** (`valo`) – vuoropohjainen aluevaltaus: kolme toisensa näkevää prismaa valaisee kolmion, ja huonekalut katkaisevat säteet
+- **Hiirenhiljaa** (`hiiri`) – hiiviskely omalla keholla: kissojen lyhdyt näkevät puhelimen, ja huonekalut antavat suojan
+
+Koodi on kansiossa `src/home`:
+
+- `scan/` – huoneen mittaus: syvyyskuvat yhdistetään tilavuudeksi omassa säikeessään (`worker.ts`, `build.ts`), tulos on `Home` (`home.ts`): pinnat, näkyvyys, reitit ja osumat. `rooms.ts` sisältää mallihuoneet.
+- `calibrate.ts` – mittauksen näkymä; nurkat voi merkitä myös käsin
+- `engine/` – yhteinen moottori: näkymä ja valaistus (`stage.ts`, `skin.ts` valaisee ja varjostaa huoneen oikeat pinnat), mallit (`toys.ts`, kaikki yhdellä piirtokutsulla), hahmojen liikkeet (`puppet.ts`), tehosteet, musiikki ja käyttöliittymä. `breach.ts` tekee seiniin reiät ja `yard.ts` linnojen fysiikan (Rapier, ladataan vasta Linnasodassa).
+- `games/` – pelit. Jokaisella on `bot(dt, taito)`, jolla vaikeus on viritetty.
+
+3D-mallit syntyvät koodista: `tools/art/build.py` (Blenderin Python-moduuli) kirjoittaa tiedoston `public/home/toys.bin`. Kuvakkeet piirtää `tools/art/icons.mjs` ja kansikuvat kuvataan peleistä työkalulla `tools/art/cards.mjs`. `tools/art/play.html?manual` avaa pelin testille, joka askeltaa kelloa itse.
+
 ## Taikapallot (tarkka moninpeli)
 
 Kaksi tai useampi pelaaja ampuu toisiaan taikapalloilla. Osuma ratkeaa kamerakuvasta, ei GPS:stä. Linkki `?pallot=KOODI` avaa pelin aloituksen. Koodi on kansiossa `src/bolt`:

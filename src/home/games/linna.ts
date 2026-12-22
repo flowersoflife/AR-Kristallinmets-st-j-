@@ -1089,7 +1089,7 @@ class War implements Run {
     const all = b.reduce((n, s) => n + s.total, 0);
     const s = this.now;
     const mid = this.phase === 'over' ? '' : s.human ? (this.c.duo ? s.name : 'Sinun vuorosi') : `${s.name} tähtää`;
-    this.c.ui.versus(a.gems / a.total, gems / all, mid, { ca: a.color, cb: b[0].color, ia: 'home', ib: 'target', ta: String(a.gems), tb: String(gems), hot: !s.human });
+    this.c.ui.versus(a.gems / a.total, gems / all, mid, { ca: a.color, cb: b[0].color, ia: 'shield', ib: 'target', ta: String(a.gems), tb: String(gems), hot: !s.human });
     if (this.lv.wind) {
       const w = this.yard!.wind;
       const g = this.c.st.gaze;
@@ -1545,6 +1545,6 @@ export const LINNA: GameDef = {
     { pic: 'pommi', text: 'Pommi, kivi ja tuli ovat vahvoja mutta niitä on vähän. Muurari korjaa linnasi, mutta vie vuoron.' },
   ],
   levels: LEVELS.map((l) => ({ name: l.name, goal: l.goal })),
-  duo: 'Kaksintaistelu samalla puhelimella',
+  duo: 'Kaksinpeli vuorotellen',
   start: (c, level) => new War(c, level),
 };

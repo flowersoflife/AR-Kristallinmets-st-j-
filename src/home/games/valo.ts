@@ -567,7 +567,7 @@ class Net implements Run {
     const [a, b] = [board.share(1), board.share(2)];
     const me = this.human(this.turn);
     const mid = this.phase === 'over' ? '' : this.c.duo ? (this.turn === 1 ? 'Kulta' : 'Violetti') : me ? 'Sinun vuorosi' : `${lv.foe.name} miettii`;
-    ui.versus(a, b, mid, { ca: COLOR[1], cb: COLOR[2], ia: 'home', ib: 'target', ta: `${Math.round(a * 100)}%`, tb: `${Math.round(b * 100)}%` });
+    ui.versus(a, b, mid, { ca: COLOR[1], cb: COLOR[2], ia: 'spark', ib: 'eye', ta: `${Math.round(a * 100)}%`, tb: `${Math.round(b * 100)}%` });
     const l = this.left[this.c.duo ? this.turn : 1];
     for (const k of ['prisma', 'korkea', 'varjo'] as Tool[]) ui.tool(k, { on: k === this.tool, can: l[k] > 0 && me, badge: `×${l[k]}` });
   }
@@ -869,12 +869,12 @@ export const VALO: GameDef = {
   tune: 'valo',
   how: [
     { pic: 'prisma', text: 'Napauta lattiaa tai huonekalua ja sytytä prisma. Se yhdistyy omiin prismoihin, jotka se näkee.' },
-    { icon: 'target', text: 'Kolme toisiinsa yhdistynyttä prismaa valaisee kolmion. Isoin alue voittaa.' },
+    { icon: 'tri', text: 'Kolme toisiinsa yhdistynyttä prismaa valaisee kolmion. Isoin alue voittaa.' },
     { pic: 'prismatolppa', text: 'Huonekalut katkaisevat säteen. Korkealta valo näkee yli ja kantaa kauemmas.' },
     { pic: 'hiisi', text: 'Säteet eivät risteä. Sulje vihollisen prisma kolmiosi sisään, niin se sammuu.' },
     { pic: 'toteemi', text: 'Varjopatsas katkaisee vihollisen säteet läheltään.' },
   ],
   levels: LEVELS.map((l) => ({ name: l.name, goal: l.goal })),
-  duo: 'Kaksinpeli samalla puhelimella',
+  duo: 'Kaksinpeli vuorotellen',
   start: (c, level) => new Net(c, level),
 };

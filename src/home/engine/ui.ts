@@ -20,6 +20,7 @@ const SVG: Record<string, string> = {
   heart: '<path d="M12 20.5C5 15.5 2.8 12 2.8 8.6A4.7 4.7 0 0112 6.6a4.7 4.7 0 019.2 2c0 3.4-2.2 6.9-9.2 11.9z" fill="currentColor"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.6" fill="currentColor"/><path d="M8 10.5V8a4 4 0 018 0v2.5" stroke="currentColor" stroke-width="2.6" fill="none"/>',
   spark: '<path d="M12 1.8c1 5.6 3.6 8.6 9.4 10.2C15.6 13.6 13 16.6 12 22.2 11 16.6 8.4 13.6 2.6 12 8.4 10.4 11 7.4 12 1.8z" fill="currentColor"/>',
+  tri: '<path d="M12 4.5L20.5 19H3.5z" fill="#ffe28a"/><circle cx="12" cy="4.6" r="2.7" fill="#fff"/><circle cx="20.3" cy="19" r="2.7" fill="#fff"/><circle cx="3.7" cy="19" r="2.7" fill="#fff"/>',
   back: '<path d="M14.5 5.5L8 12l6.5 6.5" stroke="currentColor" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   next: '<path d="M9.5 5.5L16 12l-6.5 6.5" stroke="currentColor" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   again: '<path d="M19 12a7 7 0 11-2.2-5.1" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M19.5 3v5h-5z" fill="currentColor"/>',

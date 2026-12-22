@@ -38,6 +38,7 @@ export class HubScene {
   private cat: Cat | null = null;
   private readonly lamps: { p: THREE.Vector3; c: string }[] = [];
   private t = 0;
+  private gone = false;
 
   constructor(
     private readonly st: Stage,
@@ -86,6 +87,8 @@ export class HubScene {
   private readonly reveal: boolean;
 
   update(dt: number): void {
+    // Pelin ohjekortti voi olla vielä auki, kun maisema on jo purettu.
+    if (this.gone) return;
     const { st } = this;
     this.t += dt;
     const t = this.reveal ? this.t : this.t + 9;
@@ -123,6 +126,8 @@ export class HubScene {
     if (Math.random() < dt * 14) st.fx.burst({ n: 1, at: { x: st.eye.x + st.gaze.x * 1.4 + (Math.random() - 0.5) * 2.4, y: st.eye.y + 0.7, z: st.eye.z + st.gaze.z * 1.4 + (Math.random() - 0.5) * 2.4 }, dir: { x: 0.2, y: -1, z: 0.1 }, speed: 0.22, spread: 0.1, fig: Fig.Flake, color: '#eaf6ff', size: 0.014, life: 5, drag: 0, spin: 1.5, grow: 1, solid: 0.5 });
   }
   dispose(): void {
+    if (this.gone) return;
+    this.gone = true;
     this.folk.forEach((f) => f.p.remove());
     this.rigs.forEach((r) => r.remove());
     this.cat?.remove();

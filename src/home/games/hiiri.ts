@@ -8,7 +8,7 @@ import { Outside } from '../engine/outside';
 import { Arc, Coach, dist2, lob, pickSites, seeded } from '../engine/play';
 import { Cat, Puppet, Rig } from '../engine/puppet';
 import { MOODS, type Touch } from '../engine/stage';
-import { h, pic } from '../engine/ui';
+import { h, icon, pic } from '../engine/ui';
 import type { Ctx, GameDef, Outcome, Run } from '../kit';
 
 interface LevelInfo {
@@ -277,10 +277,11 @@ class Heist implements Run {
     if (st.driver.kind === 'free') {
       const d = st.driver as unknown as FreeDriver;
       d.block = (x, z) => home.clearance(x, z) < 0.1;
-      this.squat = ui.button('hk-btn.soft.small', 'Kyykky');
+      this.squat = ui.button('hk-btn.soft.small.hk-squat', icon('next'));
+      this.squat.setAttribute('aria-label', 'Kyykky');
       this.squat.addEventListener('click', () => {
         d.crouch = !d.crouch;
-        this.squat!.textContent = d.crouch ? 'Nouse' : 'Kyykky';
+        this.squat!.classList.toggle('low', d.crouch);
       });
       ui.extra.append(this.squat);
     }
@@ -1469,6 +1470,6 @@ export const HIIRI: GameDef = {
     { pic: 'lanka', text: 'Lankakerä houkuttelee kissat pois, lumipallo sammuttaa lyhdyn.' },
   ],
   levels: LEVELS.map((l) => ({ name: l.name, goal: l.goal })),
-  duo: 'Vuorotellen samalla puhelimella',
+  duo: 'Kaksinpeli vuorotellen',
   start: (c, level) => new Heist(c, level),
 };

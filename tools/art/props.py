@@ -175,7 +175,7 @@ def hearth():
 def _heart(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1] + 0.1, P[:, 2]
     a = (x * x + y * y - 1)
-    q = np.hypot(np.hypot(x - 0.42, 0) if False else x - 0.42, y - 0.35)
+    q = np.hypot(x - 0.42, y - 0.35)
     top = np.maximum(q - 0.56, 0)
     low = (x * 0.78 + -y * 0.62) - 0.63
     d2 = np.minimum(q - 0.56, np.maximum(low, y - 0.45))
@@ -325,7 +325,7 @@ def totem():
 
 
 def cheese():
-    s = lathe([(0.3, 0.0), (0.32, 0.03), (0.32, 0.17), (0.3, 0.2)], c='#ffcf4a', mat='skin', round=0.02).cut(S(lambda P: np.maximum(-(P @ np.array([np.sin(0.5), 0, np.cos(0.5)])), -(P @ np.array([-np.sin(0.5), 0, np.cos(0.5)]))) * -1.0 * -1, ball(1, c='#ffe58a', mat='skin').look)) if False else lathe([(0.3, 0.0), (0.32, 0.03), (0.32, 0.17), (0.3, 0.2)], c='#ffc53a', mat='skin', round=0.02)
+    s = lathe([(0.3, 0.0), (0.32, 0.03), (0.32, 0.17), (0.3, 0.2)], c='#ffc53a', mat='skin', round=0.02)
     wedge = S(lambda P: np.maximum(P[:, 2] * -0.86 + np.abs(P[:, 0]) * 1.0, -P[:, 2]) * 0.75, ball(1, c='#ffe08a', mat='skin').look)
     s = s.cut(wedge, 0.006)
     for x, y, z, r in ((0.1, 0.13, 0.115, 0.04), (0.2, 0.07, 0.24, 0.035), (-0.13, 0.08, 0.16, 0.045), (-0.02, 0.23, -0.12, 0.05), (0.16, 0.225, -0.05, 0.035), (-0.18, 0.225, -0.02, 0.04), (-0.3, 0.1, -0.12, 0.045), (0.28, 0.12, -0.18, 0.04), (0.0, 0.1, -0.34, 0.045)):

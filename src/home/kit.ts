@@ -130,7 +130,7 @@ export class Shell {
       const list = g.levels.map((l, i) => {
         // Yhden tason saa aina ohittaa, jos se tuntuu liian vaikealta.
         const open = i <= done + 1;
-        const b = ui.button(`hk-level${open ? '' : '.locked'}${i === next ? '.next' : ''}`, h('b', String(i + 1)), h('span', l.name, h('small', l.goal)), open ? stars(s.stars[i] ?? 0) : icon('lock'));
+        const b = ui.button(`hk-level${open ? '' : '.locked'}${i === next ? '.next' : ''}`, h('b', String(i + 1)), h('span', l.name), open ? stars(s.stars[i] ?? 0) : icon('lock'), h('small', l.goal));
         b.disabled = !open;
         b.addEventListener('click', () => pick({ level: i, duo: false }));
         return b;

@@ -1603,7 +1603,7 @@ class Siege implements Run {
       st.lamp(front, '#ff9238', 0.7 + 1.25 * f, 1.5 * f * w);
       st.fx.mark(Fig.Glow, { x: front.x, y: 0.1, z: front.z }, 0.15 * f * w, '#ff8a2a', 0.5);
       if (Math.random() < dt * 7 * f) st.fx.burst({ n: 1, at: { x: this.at.x, y: 0.42, z: this.at.z }, dir: { x: 0, y: 1, z: 0 }, speed: 0.2, spread: 0.06, fig: Fig.Star, color: '#ffc04a', color2: '#ff5a1a', size: 0.011, life: 1.3, gravity: -0.05, drag: 0.6 });
-      if (Math.random() < dt * 5) st.fx.burst({ n: 1, at: { x: this.at.x, y: 0.42, z: this.at.z }, dir: { x: 0.1, y: 1, z: 0 }, speed: 0.13, spread: 0.03, fig: Fig.Puff, color: '#8a8490', size: 0.024, grow: 3, life: 1.8, solid: 0.35, drag: 0.4 });
+      if (Math.random() < dt * 5) st.fx.burst({ n: 1, at: { x: this.at.x, y: 0.42, z: this.at.z }, dir: { x: 0.1, y: 1, z: 0 }, speed: 0.13, spread: 0.03, fig: Fig.Puff, color: '#6d6776', size: 0.022, grow: 3, life: 1.8, solid: 0.8, drag: 0.4 });
     }
     this.c.ui.edge(k < 0.3 && this.phase !== 'over' ? 0.4 + 0.25 * Math.sin(this.t * 4) : this.hurt * 0.6);
   }

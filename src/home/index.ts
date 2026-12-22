@@ -111,9 +111,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string): Promise<voi
       if (first) {
         ui.title('Koti herää!', 'Kaikki pinnat ovat nyt pelissä');
         snd.sfx('field');
-        ui.root.classList.add('intro');
         await Promise.race([new Promise((r) => setTimeout(r, manual || start ? 400 : 3600)), closed]);
-        ui.root.classList.remove('intro');
         first = false;
       }
       ui.closeBtn.onclick = () => quit(null);
