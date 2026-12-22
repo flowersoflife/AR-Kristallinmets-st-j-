@@ -48,7 +48,7 @@ const LEVELS: LevelInfo[] = [
   { name: 'Auringonsäteet', goal: 'Valtaa valoläikät ennen Hallaa', time: 140, pace: 4.6, wit: 0.45, pay: 0.8, start: 60, kinds: ['kukka', 'kulta'], powers: ['sade'], beams: true },
   { name: 'Jäätyneet tontut', goal: 'Sulata kaikki tontut ennen kuin aika loppuu', time: 180, pace: 5.4, wit: 0.4, pay: 0.62, start: 90, kinds: ['kukka', 'kulta', 'liekki'], powers: ['aurinko'], fort: 5, folk: 5 },
   { name: 'Hallayö', goal: 'Halla on oppinut ampumaan. Pidä yli puolet huoneesta', time: 160, pace: 3.4, wit: 0.75, pay: 0.97, start: 70, kinds: ['kukka', 'kulta', 'liekki'], powers: ['aurinko', 'sade'], beams: true },
-  { name: 'Jäälinna', goal: 'Murra jokainen jääsydän', time: 210, pace: 9, wit: 0.4, pay: 0.14, start: 100, kinds: ['kukka', 'kulta', 'liekki'], powers: ['aurinko', 'sade'], fort: 7, raze: true },
+  { name: 'Jäälinna', goal: 'Murra jokainen jääsydän', time: 230, pace: 9, wit: 0.4, pay: 0.14, start: 120, kinds: ['kukka', 'kulta', 'liekki'], powers: ['aurinko', 'sade'], fort: 7, raze: true },
   { name: 'Ikuinen talvi', goal: 'Halla omistaa huoneen. Ota se takaisin', time: 200, pace: 2.8, wit: 0.95, pay: 1.05, start: 90, kinds: ['kukka', 'kulta', 'liekki'], powers: ['aurinko', 'sade'], fort: 4, beams: true },
 ];
 
@@ -402,7 +402,8 @@ class Spring implements Run {
 
   private setup(): void {
     const { home, st } = this.c;
-    const sites = pickSites(home, { min: 8, max: 16, r: 0.12, gap: 0.6, floor: 6, isles: 0, low: 0.08 });
+    // Kasvusto ei yllä leijuviin saariin, joten tyhjässäkin huoneessa kaikki paikat ovat oikeilla pinnoilla.
+    const sites = pickSites(home, { min: 8, max: 16, r: 0.12, gap: 0.6, floor: home.surfaces.length < 4 ? 10 : 6, isles: -1, low: 0.08 });
     const d = (a: P3, b: P3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
     const ahead = (s: P3) => {
       const dx = s.x - st.eye.x;
@@ -693,6 +694,8 @@ class Spring implements Run {
     if (wit > 0.35 && can('kulta') && own.filter((h) => h.kind === 'kulta').length < Math.min(4, 1 + this.t / 40) && this.left > 50 && Math.random() < 0.4) kind = 'kulta';
     else if (wit > 0.5 && can('liekki') && foes.length && Math.random() < (this.lv.raze && side === 1 ? 0.6 : 0.3)) kind = 'liekki';
     if (!can(kind)) return;
+    // Jäälinnassa Halla korvaa vain osan murretuista sydämistä, joten linna kuluu loppuun.
+    if (side === -1 && this.lv.raze && own.length > 3 && this.t > 30) return;
     let to = this.best(side, kind, Math.round(4 + wit * 26));
     if (kind === 'liekki') {
       // Ampuja mahdollisimman lähelle vihollista omalle maalle.

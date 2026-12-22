@@ -143,9 +143,9 @@ export function pickSites(home: Home, o: { min: number; max: number; r: number; 
   const floor = home.spots(home.floor, o.r, 14, Math.max(0.1, o.gap * 1.35 - 2 * o.r)).filter((s) => home.clearance(s.x, s.z) >= o.r);
   let n = 0;
   for (const s of floor) if (n < (o.floor ?? 3) && add(s, o.r, home.floor, 'floor', o.gap * 1.1)) n++;
-  // Leijuvat saaret korkeuseroiksi, jos huonekaluja on vähän.
+  // Leijuvat saaret korkeuseroiksi, jos huonekaluja on vähän. isles = -1 kieltää ne kokonaan.
   const high = out.filter((s) => s.y > 0.7).length;
-  let isles = Math.max(o.min - out.length, Math.min(o.isles ?? 2, 3 - high));
+  let isles = o.isles === -1 ? 0 : Math.max(o.min - out.length, Math.min(o.isles ?? 2, 3 - high));
   const cells = home.floor.cells.filter((c) => home.clear[c] > 0.3).sort((a, b) => home.clear[b] - home.clear[a]);
   for (let step = 0; step < 3 && isles > 0; step++) {
     for (let i = 0; i < cells.length && isles > 0; i += 7) {

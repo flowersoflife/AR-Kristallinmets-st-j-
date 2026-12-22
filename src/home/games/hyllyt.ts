@@ -81,7 +81,7 @@ const LEVELS: LevelInfo[] = [
   { name: 'Vartiotornit', goal: 'Tornit ampuvat ohi lentäviä. Kierrä tai valtaa ne', foes: [{ team: 3, pace: 4.2, wit: 0.6, start: 18 }], min: 9, max: 12, powers: ['salama', 'kilpi'], towers: 3, neutral: [7, 14], start: 20, grace: 34, par: 150 },
   { name: 'Kruununryöstö', goal: 'Pidä huoneen korkein paikka 60 sekuntia', foes: [{ team: 2, pace: 2.6, wit: 0.85, start: 26 }], min: 8, max: 11, powers: ['salama', 'kilpi', 'tuuli'], towers: 1, crown: 60, neutral: [7, 13], start: 22, grace: 26, par: 150 },
   { name: 'Kolmen kuninkaan sota', goal: 'Kaksi vastustajaa, jotka taistelevat myös keskenään', foes: [{ team: 2, pace: 3, wit: 0.75, start: 20 }, { team: 3, pace: 3, wit: 0.75, start: 20 }], min: 10, max: 13, powers: ['salama', 'kilpi', 'tuuli'], towers: 2, neutral: [6, 13], start: 22, grace: 30, par: 210 },
-  { name: 'Koko huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 3, wit: 0.8, start: 22 }, { team: 3, pace: 3, wit: 0.8, start: 22 }, { team: 4, pace: 3, wit: 0.8, start: 22 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 24, grace: 30, par: 260 },
+  { name: 'Koko huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 3.6, wit: 0.75, start: 18 }, { team: 3, pace: 3.6, wit: 0.75, start: 18 }, { team: 4, pace: 3.6, wit: 0.75, start: 18 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 28, grace: 42, par: 260 },
 ];
 const POWERS: Record<Power, { name: string; pic: string; cool: number }> = {
   salama: { name: 'Salama', pic: 'salama', cool: 26 },
@@ -930,7 +930,8 @@ class Realm implements Run {
     const need = this.lv.crown!;
     if (n.owner && !this.over && dt) {
       const was = this.hold[n.owner];
-      this.hold[n.owner] = Math.min(need, was + dt);
+      // Vastustajan kello käy hitaammin, jotta kruunun ehtii vielä riistää takaisin.
+      this.hold[n.owner] = Math.min(need, was + dt * (n.owner === 1 ? 1 : 0.75));
       if (Math.floor(was / 5) !== Math.floor(this.hold[n.owner] / 5)) snd.sfx('tick', 0.6);
     }
     ui.chip('crown', '@kruunu', `${Math.floor(this.hold[1])}/${need}`, { color: '#ffd24a', bar: this.hold[1] / need });
