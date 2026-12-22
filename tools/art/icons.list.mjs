@@ -22,6 +22,7 @@ export const ICONS = {
   jarkale: one('jarkale', { yaw: 0.6, el: 0.3 }),
   kristalli: one('kristalli', { yaw: 0.4, tint: '#7fe0ff' }),
   prisma: one('prisma', { yaw: 0.4, tint: '#ff8a3a' }),
+  prismatolppa: { items: [{ model: 'b_kivi', size: 0.13, at: [0, -0.26, 0], yaw: 0.6 }, { model: 'b_kivi', size: 0.13, at: [0, -0.13, 0], yaw: 0.6 }, { model: 'b_kivi', size: 0.13, at: [0, 0, 0], yaw: 0.6 }, { model: 'prisma', size: 0.62, at: [0, 0.07, 0], yaw: 0.4, tint: '#ff8a3a' }] },
   toteemi: one('toteemi', { yaw: 0.5 }),
   juusto: one('juusto', { yaw: 0.7, el: 0.45 }),
   keksi: one('keksi', { yaw: 0.2, el: 0.7 }),

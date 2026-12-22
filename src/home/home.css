@@ -36,7 +36,7 @@
 .hk-versus > :not(i) { position: relative; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
 .hk-versus > .hk-i { filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink)); }
 .hk-versus > b { font-weight: 400; }
-.hk-versus > span { margin: 0 auto; font-size: 1.22rem; }
+.hk-versus > span { margin: 0 auto; font-size: min(1.22rem, 4.5vw); white-space: nowrap; }
 .hk-versus > span.hot { color: #ff8a78; animation: hk-full .4s infinite alternate; }
 .hk-chip.bump { animation: hk-bump .28s; }
 .hk-chip.hot { animation: hk-hot .5s infinite alternate; }
