@@ -194,6 +194,7 @@ export class Stage {
     this.wanted.push(l);
   }
   private readonly pool: Lamp[] = [];
+  private frames = 0;
 
   tick(dt: number): void {
     this.time += dt;
@@ -232,8 +233,12 @@ export class Stage {
     });
     for (const w of this.wanted) this.skin?.glow(w.p, w.r, w.c, w.k);
     this.fx.flush();
+    // Hidas laite: varjot päivittyvät harvemmin ja hiukkasia on vähemmän.
+    const every = this.slow > 0.6 ? 3 : this.slow > 0.3 ? 2 : 1;
+    const sh = this.renderer.shadowMap;
+    sh.autoUpdate = every === 1;
+    if (++this.frames % every === 0) sh.needsUpdate = true;
     this.renderer.render(this.scene, cam);
-    // Hidas laite: vähemmän hiukkasia.
     this.slow += ((dt > 0.045 ? 1 : 0) - this.slow) * 0.02;
     this.fx.density = this.slow > 0.6 ? 0.4 : this.slow > 0.3 ? 0.7 : 1;
   }
