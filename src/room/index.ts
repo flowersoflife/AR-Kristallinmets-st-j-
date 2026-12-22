@@ -1,5 +1,6 @@
 import { Sound } from '../games/audio';
 import { Hud, type Result } from '../games/hud';
+import { HandTracker } from './hand/tracker';
 import type { OrientationTracker } from '../sensors/orientation';
 import { RoomGame } from './game';
 import { ROOM_INFO } from './info';
@@ -7,6 +8,7 @@ import type { Room } from './geom';
 import { scanRoom } from './scan';
 import { GyroView, type RoomView, XrView, requestXr, timeout } from './view';
 
+export { loadHands } from './hand/tracker';
 export { xrSupported } from './view';
 
 const BEST_KEY = 'ennatys-room';
@@ -20,9 +22,9 @@ const DEMO_ROOM: Room = {
 
 /**
  * Pelaa huonepelin alusta loppuun. Kutsuttava suoraan napin painalluksesta: AR-istunto pyydetään
- * ennen ensimmäistä odotusta. Heittää virheen, jos AR ei käynnisty; kaikki siivotaan silti.
+ * ennen ensimmäistä odotusta. withHands: käsiohjaus ja lasitila, jotka tarvitsevat kamerakuvan. Heittää virheen, jos AR ei käynnisty; kaikki siivotaan silti.
  */
-export async function playRoom(orientation: OrientationTracker, mode: 'xr' | 'gyro'): Promise<void> {
+export async function playRoom(orientation: OrientationTracker, mode: 'xr' | 'gyro', withHands = false): Promise<void> {
   const hud = new Hud(ROOM_INFO.accent);
   hud.map.hidden = true;
   const sound = new Sound();
@@ -35,8 +37,9 @@ export async function playRoom(orientation: OrientationTracker, mode: 'xr' | 'gy
 
   let view: RoomView | null = null;
   let game: RoomGame | null = null;
+  let hands: HandTracker | null = null;
   try {
-    const session = mode === 'xr' ? requestXr(hud.root) : null;
+    const session = mode === 'xr' ? requestXr(hud.root, withHands) : null;
     const closed = new Promise<null>((res) => hud.closeBtn.addEventListener('click', () => res(null)));
     const say = (t: string) => {
       hud.hint(t);
@@ -78,11 +81,28 @@ export async function playRoom(orientation: OrientationTracker, mode: 'xr' | 'gy
     v.recenter(cx, room.floorY, cz);
     const local: Room = { corners: room.corners.map((p) => ({ x: p.x - cx, z: p.z - cz })), floorY: 0, height: room.height };
 
+    if (withHands) {
+      hands = new HandTracker();
+      const lens = document.createElement('button');
+      lens.className = 'g-lens';
+      lens.textContent = 'Lasit';
+      lens.addEventListener('beforexrselect', (e) => e.preventDefault());
+      lens.addEventListener('click', () => {
+        if (!v.split && v.hasCamera && !v.feed()) hud.toast('Selain ei antanut kamerakuvaa, joten lasitila ei toimi.', 4);
+        else game?.setSplit(!v.split);
+        lens.textContent = v.split ? 'Pois' : 'Lasit';
+      });
+      hud.root.append(lens);
+      if (new URLSearchParams(location.search).has('manual')) Object.assign(window, { roomHands: hands });
+    }
+
     for (;;) {
-      game = new RoomGame(v, hud, sound, local);
+      game = new RoomGame(v, hud, sound, local, hands);
       if (new URLSearchParams(location.search).has('manual')) Object.assign(window, { roomGame: game });
       const r: Result | null = await Promise.race([game.play(), quit]);
       if (!r) return;
+      const lens = hud.root.querySelector('.g-lens');
+      if (lens) lens.textContent = 'Lasit';
       const best = Math.max(r.score, Number(localStorage.getItem(BEST_KEY) ?? 0));
       localStorage.setItem(BEST_KEY, String(best));
       const next = await Promise.race([hud.results(r, best), quit]);
@@ -94,6 +114,7 @@ export async function playRoom(orientation: OrientationTracker, mode: 'xr' | 'gy
     }
   } finally {
     game?.dispose();
+    hands?.dispose();
     sound.stop();
     await view?.dispose();
     hud.dispose();

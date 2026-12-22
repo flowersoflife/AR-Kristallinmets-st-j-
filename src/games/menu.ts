@@ -3,6 +3,8 @@ import type { GameInfo } from './stage';
 import { chromeLink, isSamsungBrowser } from '../room/browser';
 import { ROOM_INFO } from '../room/info';
 
+const HANDS_KEY = 'huonepeliKasi';
+
 const h = (tag: string, cls = '', text = ''): HTMLElement => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -120,7 +122,14 @@ export class GameMenu {
     const row = h('div', 'buttons');
     row.append(manual, auto);
     const note = h('p', 'g-note', 'Raivaa lattialle tilaa. Muuri voi peittää huonekaluja, joten liiku rauhallisesti.');
-    s.replaceChildren(close, h('h2', '', ROOM_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), status, row, note);
+    const tick = h('input') as HTMLInputElement;
+    tick.type = 'checkbox';
+    tick.checked = localStorage.getItem(HANDS_KEY) === '1';
+    const hands = h('label', 'g-check');
+    const text = h('span', '', 'Käsiohjaus ja lasitila');
+    text.append(h('small', '', 'Kokeilu: tähtää kädellä kameran edessä ja ammu nipistämällä. Lataa kerran noin 11 Mt.'));
+    hands.append(tick, text);
+    s.replaceChildren(close, h('h2', '', ROOM_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), status, hands, row, note);
     if (!s.open) s.showModal();
     // Koodi ladataan etukäteen, koska AR pitää käynnistää heti napin painalluksesta.
     const room = await import('../room');
@@ -143,10 +152,17 @@ export class GameMenu {
         status.textContent = 'Tämä sivu on auki Samsungin selaimessa, jossa huoneen tunnistus voi jäädä mustaksi. Avaa peli Chromessa.';
       }
     }
+    // Käden tunnistus latautuu valmiiksi huoneen mittauksen aikana.
+    const preload = () => tick.checked && void room.loadHands().catch(() => {});
+    tick.addEventListener('change', () => {
+      localStorage.setItem(HANDS_KEY, tick.checked ? '1' : '0');
+      preload();
+    });
+    preload();
     const run = async (mode: 'xr' | 'gyro') => {
       const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
       if (mode === 'gyro') void DOE.requestPermission?.().catch(() => {});
-      const game = room.playRoom(this.ctx.orientation, mode);
+      const game = room.playRoom(this.ctx.orientation, mode, tick.checked);
       s.close();
       this.hide();
       this.ctx.onBusy(true);

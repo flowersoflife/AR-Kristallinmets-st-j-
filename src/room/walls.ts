@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NOISE, creatureMat, premultMat, rand, shared } from '../games/fx';
+import { NOISE, creatureMat, premultMat, rand } from '../games/fx';
 import type { P2 } from './geom';
 
 const BRICK_W = 0.36;
@@ -114,10 +114,11 @@ export class Surface {
     // Ehjä pinta piirretään ensin ja kirjoittaa syvyyden, joten toinen maailma näkyy vain rei'istä.
     this.mesh.renderOrder = -200;
     this.mesh.frustumCulled = false;
+    // Reiän reunat piirretään sen silmän kohdalta, jolle kuva on menossa.
+    this.mesh.onBeforeRender = (_r, _s, cam) => void this.eye.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(this.inv);
   }
 
   update(dt: number): void {
-    this.eye.copy(shared.uCam.value).applyMatrix4(this.inv);
     if (!this.hot) return;
     this.hot = false;
     for (let i = 1; i < this.data.length; i += 4) {
@@ -167,11 +168,13 @@ export class Surface {
     this.hot = true;
   }
 
-  /** Murtaa tiilet säteen sisältä ja palauttaa niiden paikat maailmassa. */
+  /** Murtaa osuman kohdalla olevan tiilen ja muut säteen sisältä, ja palauttaa niiden paikat maailmassa. */
   smash(u: number, v: number, radius: number): THREE.Vector3[] {
     const out: THREE.Vector3[] = [];
-    for (const n of this.near(u, v, radius)) {
-      if (this.data[n.i] || n.v < this.minV) continue;
+    // Ison laatan keskikohta voi jäädä säteen ulkopuolelle, vaikka osuma on laatassa.
+    const own = this.index(u, v);
+    for (const n of this.near(u, v, Math.max(radius, Math.hypot(this.bw, this.bh)))) {
+      if ((n.d > radius && n.i !== own) || this.data[n.i] || n.v < this.minV) continue;
       this.data[n.i] = 255;
       out.push(this.world(n.u, n.v, -0.05));
     }
@@ -218,6 +221,11 @@ export class Shell {
     this.ceiling = flat(X, Y, height, false);
     this.floor = flat(X, Y.clone().negate(), 0, true);
     for (const s of this.surfaces) this.group.add(s.mesh);
+  }
+
+  /** Lasitilassa kamerakuva on samassa kuvassa muurin alla; muuten selain yhdistää ne. */
+  overPhoto(on: boolean): void {
+    for (const s of this.surfaces) (s.mesh.material as THREE.ShaderMaterial).blending = on ? THREE.CustomBlending : THREE.NoBlending;
   }
 
   get surfaces(): Surface[] {

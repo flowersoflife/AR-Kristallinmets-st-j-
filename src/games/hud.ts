@@ -31,6 +31,7 @@ export class Hud {
   private readonly flashEl = el('g-flash');
   private readonly marksEl = el('g-marks');
   private marks = new Map<string, { el: HTMLElement; seen: boolean }>();
+  private titleUntil = 0;
   private msgUntil = 0;
   private base = '';
   private v = new THREE.Vector3();
@@ -45,6 +46,11 @@ export class Hud {
     setTimeout(() => this.root.classList.add('shown'), 30);
   }
 
+  /** Nyt näkyvät tekstit niille, jotka piirtävät ne itse (lasitila). */
+  get texts(): { title: string; line: string; stats: string } {
+    const [b, s] = performance.now() < this.titleUntil ? [...this.banner.children].map((e) => e.textContent ?? '') : ['', ''];
+    return { title: b, line: (!this.msg.hidden && this.msg.textContent) || s, stats: [...this.stats.querySelectorAll('span')].map((e) => [...e.childNodes].filter((n) => n.nodeName !== 'EM').map((n) => n.textContent).join('')).join('   ') };
+  }
   /** Pysyvä ohjeteksti. */
   hint(text: string): void {
     this.base = text;
@@ -61,6 +67,7 @@ export class Hud {
 
   /** Iso otsikko keskelle ruutua. */
   title(big: string, small = ''): void {
+    this.titleUntil = performance.now() + 3600;
     this.banner.replaceChildren(el('', 'b', big), el('', 'span', small));
     this.banner.classList.remove('on');
     void this.banner.offsetWidth;

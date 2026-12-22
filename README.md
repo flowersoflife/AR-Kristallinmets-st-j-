@@ -25,6 +25,12 @@ Huoneen seinät ja katto muutetaan tiilimuuriksi ja lattia kivilaatoiksi, joiden
 - `walls.ts` – murtuvat pinnat: ehjä tiili kirjoittaa syvyyden, joten toinen maailma näkyy vain rei'istä
 - `world.ts`, `game.ts` – taivasmaailma ja pelin kulku
 
+Kokeilutila "Käsiohjaus ja lasitila" (rasti pelin aloituksessa):
+
+- `hand/` – käsi tunnistetaan puhelimessa omassa säikeessään (MediaPipe Hand Landmarker, malli `public/models`), tähtäys sormien väliin, laukaus nipistyksellä. Paketti on lukittu versioon 0.10.32, koska uudemmat lähettävät käyttötietoja Googlelle.
+- `feed.ts` – kamerakuva tekstuurina: AR-tilassa WebXR `camera-access`, varatilassa video
+- `glasses.ts` – kuva erikseen kummallekin silmälle Cardboard-tyyppistä koteloa varten; ilman kättä ampuu katse
+
 Ilman kameraa (tietokone) peli käyttää mallihuonetta; `?skannaa` pakottaa mittauksen myös silloin.
 
 ## Loitsukaksintaistelu (moninpeli)

@@ -3,6 +3,8 @@ import { CameraView } from '../ar/cameraView';
 import { clamp, shared } from '../games/fx';
 import type { OrientationTracker } from '../sensors/orientation';
 import { DepthWalls, sampleDepth } from './depth';
+import type { CameraFeed } from './feed';
+import { Glasses } from './glasses';
 import { type PlaneInfo, type WallSeg, describePlane } from './geom';
 
 /** Tunnistettu taso piirtämistä ja huoneen sovitusta varten, nykyisessä koordinaatistossa. */
@@ -39,6 +41,10 @@ export interface RoomView {
   onFrame: ((dt: number) => void) | null;
   /** Kutsutaan, jos näkymä sulkeutuu itsestään, esim. puhelimen takaisin-napista. */
   onClosed: (() => void) | null;
+  /** Kamerakuva tekstuurina tässä ruudussa, jos selain antaa sen. */
+  feed(): CameraFeed | null;
+  /** Lasitila: kuva piirretään erikseen kummallekin silmälle. */
+  split: boolean;
   /** Yksi ruutu käsin (testit). */
   step(dt: number): void;
   dispose(): Promise<void>;
@@ -65,10 +71,10 @@ export async function xrSupported(): Promise<boolean> {
 }
 
 /** Istunnon pyyntö. Kutsuttava suoraan napin painalluksesta, muuten selain hylkää sen. */
-export function requestXr(root: HTMLElement): Promise<XRSession> {
+export function requestXr(root: HTMLElement, cameraAccess = false): Promise<XRSession> {
   return navigator.xr!.requestSession('immersive-ar', {
     requiredFeatures: ['dom-overlay'],
-    optionalFeatures: ['plane-detection', 'hit-test', 'depth-sensing'],
+    optionalFeatures: ['plane-detection', 'hit-test', 'depth-sensing', ...(cameraAccess ? ['camera-access'] : [])],
     depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32', 'unsigned-short'] },
     domOverlay: { root },
   } as XRSessionInit);
@@ -90,6 +96,9 @@ export class XrView implements RoomView {
   /** Tukeeko selain tasojen tunnistusta tässä istunnossa. */
   planesSupported = false;
   depth: DepthWalls | null = null;
+  split = false;
+  private readonly glasses = new Glasses();
+  private photo: CameraFeed | null = null;
   private scanning = true;
   private depthT = 0;
   private wallsT = 0;
@@ -147,12 +156,21 @@ export class XrView implements RoomView {
       this.renderer.xr.updateCamera(this.camera);
       publishCamera(this.camera, this.renderer.xr.getCamera().cameras[0]?.viewport?.w || innerHeight);
     }
+    const xrCam = (pose?.views[0] as (XRView & { camera?: object }) | undefined)?.camera;
+    const texture = xrCam && this.renderer.xr.getCameraTexture(xrCam as never);
+    this.photo = texture ? { texture, crop: FULL } : null;
     if (this.scanning) {
       this.readPlanes(frame, ref);
       if (pose && !this.lost) this.readDepth(frame, pose, dt);
     }
     this.onFrame?.(dt);
-    if (!this.ended) this.renderer.render(this.scene, this.camera);
+    if (this.ended) return;
+    if (this.split && pose) this.glasses.render(this.renderer, this.scene, this.camera, this.photo, publishCamera, this.renderer.xr.getCamera().cameras[0]?.viewport);
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  feed(): CameraFeed | null {
+    return this.photo;
   }
 
   private readPlanes(frame: XRFrame, ref: XRReferenceSpace): void {
@@ -229,6 +247,7 @@ export class XrView implements RoomView {
     this.onFrame = this.onClosed = this.onSelect = null;
     this.renderer.setAnimationLoop(null);
     this.hitSource?.cancel();
+    this.glasses.dispose();
     // Istunnon sulkeutumista ei jäädä odottamaan loputtomiin, ettei peli jumiudu.
     if (!this.ended) await timeout(this.session.end(), 1500, 'Sulkeminen').catch(() => {});
     this.renderer.dispose();
@@ -236,6 +255,7 @@ export class XrView implements RoomView {
   }
 }
 
+const FULL = new THREE.Vector2(1, 1);
 const EYE_M = 1.5;
 
 /** Varatila ilman WebXR:ää: kamerakuva ja asentoanturi. Pelaaja seisoo paikallaan ja kääntyilee. */
@@ -246,6 +266,9 @@ export class GyroView implements RoomView {
   onSelect: (() => void) | null = null;
   onFrame: ((dt: number) => void) | null = null;
   onClosed: (() => void) | null = null;
+  split = false;
+  private readonly glasses = new Glasses();
+  private readonly photo: CameraFeed;
   private readonly view: CameraView;
   private readonly eye = new THREE.Vector3(0, EYE_M, 0);
   private yaw = 0;
@@ -256,6 +279,9 @@ export class GyroView implements RoomView {
 
   constructor(private readonly orientation: OrientationTracker) {
     this.view = new CameraView(orientation, { far: 400, maxPixelRatio: 1.75 });
+    const texture = new THREE.VideoTexture(this.view.video);
+    texture.colorSpace = THREE.NoColorSpace;
+    this.photo = { texture, crop: new THREE.Vector2(1, 1) };
   }
   get scene(): THREE.Scene {
     return this.view.scene;
@@ -296,7 +322,17 @@ export class GyroView implements RoomView {
     this.camera.updateMatrixWorld(true);
     publishCamera(this.camera, this.renderer.domElement.height);
     this.onFrame?.(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.split) this.glasses.render(this.renderer, this.scene, this.camera, this.feed(), publishCamera);
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  feed(): CameraFeed | null {
+    const v = this.view.video;
+    if (!this.hasCamera || !v.videoWidth) return null;
+    // Sama rajaus kuin videon object-fit: cover.
+    const k = v.videoWidth / v.videoHeight / this.camera.aspect;
+    this.photo.crop.set(k > 1 ? 1 / k : 1, k > 1 ? 1 : k);
+    return this.photo;
   }
 
   planes(): SeenPlane[] {
@@ -341,6 +377,8 @@ export class GyroView implements RoomView {
     this.closed = true;
     this.cleanup.forEach((f) => f());
     void this.wake?.release();
+    this.glasses.dispose();
+    this.photo.texture.dispose();
     await this.view.dispose();
     this.renderer.forceContextLoss();
   }

@@ -4,6 +4,9 @@ import type { Hud, Result } from '../games/hud';
 import type { Sound } from '../games/audio';
 import { inside } from '../games/loops';
 import { type Room, hitRoom } from './geom';
+import { FloatingHud, PHOTO_M } from './glasses';
+import type { HandTracker } from './hand/tracker';
+import { Pointer } from './pointer';
 import type { RoomView } from './view';
 import { MAX_SPOTS, PARAPET_M, Rubble, Shell, type Surface } from './walls';
 import { SkyWorld } from './world';
@@ -17,6 +20,12 @@ const SHOT_R = 0.27;
 /** Tähtäysapu asteina. */
 const AIM_DEG = 7;
 const COOLDOWN = 0.24;
+/** Kädellä ja katseella tähtäys on epätarkempaa: valo hakeutuu näin läheltä hehkuvaan saumaan. */
+const ASSIST_DEG = 7;
+/** Nipistyksen pitäminen ampuu tällä välillä. */
+const PINCH_EVERY = 0.45;
+/** Lasitilassa ilman kättä: näin kauan kohdetta pitää katsoa. */
+const GAZE_S = 0.7;
 
 /** Aallot: montako valohenkeä vapautetaan ja montako varjoa hyökkää. */
 const WAVES = [
@@ -92,18 +101,35 @@ export class RoomGame {
   private cleared = false;
   private lostT = 0;
   private end: ((r: Result) => void) | null = null;
+  private readonly look = new THREE.Vector3();
+  private readonly pointer: Pointer | null = null;
+  private readonly floating: FloatingHud | null = null;
+  private pinchT = 0;
+  private gaze = 0;
+  private handSeen = false;
+  private handUsed = false;
+  private noFeed = 0;
 
   constructor(
     private readonly view: RoomView,
     private readonly hud: Hud,
     private readonly sound: Sound,
     private readonly room: Room,
+    private readonly hands: HandTracker | null = null,
   ) {
     this.shell = new Shell(room.corners, room.height, !view.hasCamera);
     this.root.add(this.shell.group, this.world.group, this.rubble.mesh, this.fx.points);
     this.root.add(
       ambientField({ n: 240, box: 8, height: 3.4, size: 0.022, color: rgb(0xffe2b0).multiplyScalar(0.7), drift: new THREE.Vector3(0.05, 0.03, 0.04), wobble: 0.25, twinkle: 0.6 }),
     );
+    if (hands) {
+      this.pointer = new Pointer();
+      this.root.add(this.pointer.group);
+      this.floating = new FloatingHud();
+      this.floating.group.visible = false;
+      view.scene.add(this.floating.group);
+    }
+    hud.root.classList.toggle('hands', !!hands);
     view.scene.add(this.root);
     view.renderer.compile(view.scene, view.camera);
     sound.pad([110, 164.8, 220, 277.2], 0.035, 600);
@@ -126,8 +152,15 @@ export class RoomGame {
     this.hud.action.removeEventListener('click', this.fire);
     this.hud.action.removeEventListener('beforexrselect', prevent);
     this.hud.action.hidden = true;
+    this.setSplit(false);
+    this.hud.root.classList.remove('hands');
     this.view.scene.remove(this.root);
     this.shell.dispose();
+    if (this.floating) {
+      this.view.scene.remove(this.floating.group);
+      this.root.add(this.floating.group); // vapautetaan muiden mukana
+      this.floating.dispose();
+    }
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -135,10 +168,96 @@ export class RoomGame {
     });
   }
 
+  /** Lasitila päälle tai pois. */
+  setSplit(on: boolean): void {
+    this.view.split = on;
+    this.shell.overPhoto(on);
+    if (this.floating) this.floating.group.visible = on;
+    this.hud.root.classList.toggle('split', on);
+  }
+
   private update(dt: number): void {
+    this.floating?.begin();
+    this.tick(dt);
+    if (this.view.split && this.floating) {
+      const t = this.hud.texts;
+      this.floating.end(this.view.camera, dt, t.title, t.line, t.stats);
+    }
+  }
+
+  /** Tähtäys kädellä, tai katseella jos kättä ei näy. */
+  private steer(dt: number): void {
+    const h = this.hands;
+    this.aim.copy(this.look);
+    if (!h) return;
+    const feed = this.view.feed();
+    this.noFeed = feed ? 0 : this.noFeed + dt;
+    h.update(this.view.renderer, this.view.camera, feed);
+    if (h.visible) {
+      this.aim.copy(h.steady.dir);
+      this.handSeen = true;
+      this.gaze = 0;
+      this.pinchT = h.pinch ? this.pinchT - dt : 0;
+      if (h.pinch && this.pinchT <= 0) {
+        this.pinchT = PINCH_EVERY;
+        if (this.fire()) this.handUsed = true;
+      }
+    } else if (this.view.split && this.phase === 'play' && (this.target() || this.assist())) {
+      this.gaze += dt / GAZE_S;
+      if (this.gaze >= 1) {
+        this.gaze = 0;
+        this.fire();
+      }
+    } else this.gaze = Math.max(0, this.gaze - dt * 3);
+  }
+
+  private get handsOff(): boolean {
+    return this.hands?.state === 'failed' || this.noFeed > 3;
+  }
+
+  /** Ohje kädellä pelaamiseen, kunnes ensimmäinen nipistys onnistuu. */
+  private advice(): string {
+    const h = this.hands;
+    if (!h) return '';
+    if (this.view.split) {
+      // Pitkän sivun pitää olla vaakasuorassa, muuten silmät eivät osu omiin kuviinsa.
+      const long = new THREE.Vector3(innerWidth >= innerHeight ? 1 : 0, innerWidth >= innerHeight ? 0 : 1, 0).transformDirection(this.view.camera.matrixWorld);
+      if (Math.abs(long.y) > 0.7) return 'Käännä puhelin vaakaan';
+    }
+    if (this.handsOff) {
+      if (this.view.split) return this.fired < 3 ? 'Katso hehkuvaa kohtaa, niin valo lentää itsestään' : '';
+      return this.t < 14 ? 'Kättä ei voi tunnistaa tällä puhelimella tai selaimella. Ammu Valo-napilla.' : '';
+    }
+    if (h.state === 'loading') return 'Ladataan käden tunnistusta…';
+    if (!this.handSeen) return 'Nosta käsi kameran eteen, noin puolen metrin päähän';
+    return this.handUsed ? '' : 'Tähtää kädellä ja nipistä peukalo ja etusormi yhteen';
+  }
+
+  private showPointer(dt: number): void {
+    if (!this.pointer) return;
+    const s = this.target();
+    const dir = s ? null : (this.assist() ?? this.aim);
+    const at = s ? s.mesh.position.clone() : new THREE.Vector3();
+    if (dir) {
+      const hit = hitRoom(this.room.corners, this.room.height, this.eye, dir);
+      if (hit) at.set(hit.point.x, hit.point.y, hit.point.z);
+      else at.copy(this.eye).addScaledVector(dir, 5);
+    }
+    const h = this.hands!;
+    // Lasitilassa valokäsi on samalla syvyydellä kuin kamerakuva, jotta se osuu oikean käden päälle.
+    const far = this.view.split ? PHOTO_M / Math.max(0.1, h.tip.distanceTo(this.eye)) : 1;
+    this.pointer.update(dt, at, dir !== this.aim, clamp(this.gaze, 0, 1), h.visible ? h.joints : null, h.pinch, this.eye, far);
+  }
+
+  private mark(key: string, pos: THREE.Vector3, text: string, color = ''): void {
+    if (this.view.split) this.floating?.point(pos, this.view.camera, color || '#ffc58a');
+    else this.hud.mark(key, pos, text, this.view.camera, 'only', color);
+  }
+
+  private tick(dt: number): void {
     const cam = this.view.camera;
     this.eye.setFromMatrixPosition(cam.matrixWorld);
-    this.aim.set(0, 0, -1).transformDirection(cam.matrixWorld);
+    this.look.set(0, 0, -1).transformDirection(cam.matrixWorld);
     // Ulkona huoneesta tai ilman paikannusta peli odottaa ja kamerakuva näkyy sellaisenaan.
     this.lostT = this.view.lost ? this.lostT + dt : 0;
     const out = !inside(this.eye, this.room.corners);
@@ -149,10 +268,11 @@ export class RoomGame {
       this.hud.endFrame();
       return;
     }
-    this.hud.hint('');
     this.t += dt;
     this.pt += dt;
     this.cool -= dt;
+    this.steer(dt);
+    this.hud.hint(this.advice());
     shared.uT.value = this.t;
     this.shell.reveal.value = Math.min(1, this.pt / 3.2 + (this.phase === 'intro' ? 0 : 1));
     if (this.phase === 'intro' && this.pt > 3.4) {
@@ -166,6 +286,7 @@ export class RoomGame {
     this.world.update(dt);
     this.shell.update(dt);
     this.rubble.update(dt, (p) => inside(p, this.room.corners) && !this.floorOpen(p));
+    this.showPointer(dt);
     const lock = this.phase === 'play' && this.target() !== null;
     this.hud.reticle.classList.toggle('locked', lock);
     this.hud.setStats(
@@ -245,7 +366,6 @@ export class RoomGame {
   }
 
   private updateSpirits(dt: number): void {
-    const cam = this.view.camera;
     for (const s of this.spirits) {
       s.t += dt;
       const spot = s.surf.spots[s.slot];
@@ -254,7 +374,7 @@ export class RoomGame {
         s.glow.position.copy(s.pos);
         s.glow.position.y += Math.sin(s.t * 2) * 0.04;
         const p = s.surf.world(s.u, s.v);
-        if (s.t > 5) this.hud.mark(`s${s.slot}${this.shell.surfaces.indexOf(s.surf)}`, p, 'Valohenki', cam, 'only');
+        if (s.t > 5) this.mark(`s${s.slot}${this.shell.surfaces.indexOf(s.surf)}`, p, 'Valohenki');
         if (s.surf.isOpen(s.u, s.v)) {
           s.state = 'free';
           s.t = 0;
@@ -265,9 +385,9 @@ export class RoomGame {
         // Vapautunut henki kiertää pelaajan edestä ja sulaa valoon.
         const k = s.t / 2.2;
         const side = Math.sin(s.t * 3.4) * 0.45 * (1 - k);
-        const goal = this.eye.clone().addScaledVector(this.aim, 0.7);
-        goal.x += -this.aim.z * side;
-        goal.z += this.aim.x * side;
+        const goal = this.eye.clone().addScaledVector(this.look, 0.7);
+        goal.x += -this.look.z * side;
+        goal.z += this.look.x * side;
         goal.y -= 0.12;
         s.glow.position.copy(s.pos).lerp(goal, clamp(k, 0, 1) ** 1.6);
         this.fx.emit({ pos: s.glow.position, color: LIGHT, count: 2, jitter: 0.05, spread: 0.15, life: 0.9, size: 0.05 });
@@ -308,7 +428,6 @@ export class RoomGame {
   }
 
   private updateShadows(dt: number): void {
-    const cam = this.view.camera;
     const v = new THREE.Vector3();
     for (const s of this.shadows) {
       s.t += dt;
@@ -325,7 +444,7 @@ export class RoomGame {
         }
         m.position.copy(s.pos);
         m.lookAt(this.eye);
-        this.hud.mark(`k${s.seed}`, s.surf.world(s.u, s.v), 'Kop kop', cam, 'only', '#d7a5ff');
+        this.mark(`k${s.seed}`, s.surf.world(s.u, s.v), 'Kop kop', '#d7a5ff');
         if (s.t > 2.9) {
           this.breakAt(s.surf, s.u, s.v, 0.36, 2.4);
           this.sound.whoosh(700, 90, 0.7, 0.5);
@@ -342,7 +461,7 @@ export class RoomGame {
         m.position.set(s.pos.x - v.z * side, s.pos.y + Math.sin(s.t * 2.6 + s.seed) * 0.1, s.pos.z + v.x * side);
         m.lookAt(this.eye);
         this.fx.emit({ pos: m.position, color: VIOLET.clone().multiplyScalar(0.25), count: 1, jitter: 0.12, spread: 0.1, life: 1, size: 0.12, solid: 0.25 });
-        this.hud.mark(`v${s.seed}`, m.position, 'Varjo', cam, 'only', '#d7a5ff');
+        this.mark(`v${s.seed}`, m.position, 'Varjo', '#d7a5ff');
         if (dist < 0.5) this.hurt(s);
       } else {
         m.scale.setScalar(Math.max(0.001, 1 - s.t * 3));
@@ -399,29 +518,50 @@ export class RoomGame {
     return best;
   }
 
-  private readonly fire = (): void => {
-    if (this.cool > 0 || !this.root.visible || this.phase === 'over' || this.phase === 'intro') return;
+  /** Suunta lähimpään hehkuvaan saumaan, kun tähdätään kädellä tai katseella. */
+  private assist(): THREE.Vector3 | null {
+    if (!this.hands || !(this.hands.visible || this.view.split)) return null;
+    let best: THREE.Vector3 | null = null;
+    let min = THREE.MathUtils.degToRad(ASSIST_DEG);
+    for (const s of this.spirits) {
+      if (s.state !== 'hidden' || s.t < 0.8) continue;
+      const v = s.surf.world(s.u, s.v).sub(this.eye).normalize();
+      const a = this.aim.angleTo(v);
+      if (a < min) {
+        min = a;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  /** Palauttaa, lähtikö laukaus. */
+  private readonly fire = (): boolean => {
+    if (this.cool > 0 || !this.root.visible || this.phase === 'over' || this.phase === 'intro') return false;
     this.cool = COOLDOWN;
     this.fired++;
     const shadow = this.target();
-    const hit = hitRoom(this.room.corners, this.room.height, this.eye, this.aim);
+    const aim = this.assist() ?? this.aim;
+    const hit = hitRoom(this.room.corners, this.room.height, this.eye, aim);
     let surface = hit ? this.shell.surface(hit.surface) : null;
-    const to = hit ? new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z) : this.eye.clone().addScaledVector(this.aim, 5);
+    const to = hit ? new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z) : this.eye.clone().addScaledVector(aim, 5);
     if (surface) {
       const l = surface.local(to);
       if (surface.isOpen(l.x, l.y)) {
         // Reiästä läpi: pallo lentää ulos maailmaan.
         surface = null;
-        to.addScaledVector(this.aim, 22);
+        to.addScaledVector(aim, 22);
       }
     }
-    const from = this.eye.clone().addScaledVector(this.aim, 0.25);
+    const from = this.eye.clone().addScaledVector(aim, 0.25);
     from.y -= 0.12;
+    if (this.hands?.visible) from.copy(this.hands.tip);
     const len = shadow ? from.distanceTo(shadow.mesh.position) : from.distanceTo(to);
     this.shots.push({ glow: this.takeGlow(LIGHT, 0.2), from, to, t: 0, dur: Math.max(0.05, len / 15), shadow, surface });
     this.sound.note(660 + Math.random() * 60, 0.09, 0.35, 'triangle');
     this.sound.whoosh(1400, 500, 0.2, 0.1);
     navigator.vibrate?.(12);
+    return true;
   };
 
   private updateShots(dt: number): void {
@@ -528,6 +668,7 @@ export class RoomGame {
   private finish(r: Result): void {
     if (this.phase === 'over') return;
     this.phase = 'over';
+    this.setSplit(false); // tulos ja napit näkyvät koko ruudulla
     this.hud.action.hidden = true;
     this.end?.(r);
   }

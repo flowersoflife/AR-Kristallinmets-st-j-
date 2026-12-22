@@ -114,3 +114,12 @@ dialog.g-sheet { width: min(100vw, 480px); max-width: none; margin: auto auto 0;
 .g-note { margin: 10px 0 0; font-size: .84rem; color: #94a1c0; text-align: center; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .g-banner.on, .g-result { animation-duration: .01s; animation-fill-mode: both; } }
+
+/* Käsiohjaus ja lasitila huonepelissä */
+.g-check { display: flex; align-items: center; gap: 12px; margin: 12px 0 14px; padding: 11px 13px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); line-height: 1.35; }
+.g-check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+.g-check small { display: block; margin-top: 2px; font-size: .84rem; color: #94a1c0; }
+.g-hud .g-lens { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 58px); left: 20px; flex: none; width: auto; min-width: 44px; height: 44px; padding: 0 12px; border-radius: 22px; font-size: .92rem; font-weight: 650; background: rgba(8,12,28,.55); border: 1px solid rgba(255,255,255,.18); }
+.g-hud.hands .g-reticle { display: none; }
+.g-hud.split > :not(.g-close, .g-lens, .g-flash) { display: none; }
+.g-hud.split .g-close, .g-hud.split .g-lens { opacity: .55; }
