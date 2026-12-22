@@ -2,6 +2,7 @@ import type { GameDef } from '../kit';
 import { HYLLYT } from './hyllyt';
 import { KEVAT } from './kevat';
 import { LIESI } from './liesi';
+import { LINNA } from './linna';
 
 const stub = (id: string, title: string, tagline: string, accent: string, hero: string): GameDef => ({
   id, title, tagline, accent, hero, tune: 'hub', how: [{ pic: hero, text: tagline }], levels: ['Ensilumi', 'Toinen yö', 'Kolmas yö', 'Neljäs yö', 'Viides yö'].map((name) => ({ name, goal: 'Puolusta liettä kolmen aallon ajan' })),
@@ -12,7 +13,7 @@ export const GAMES: GameDef[] = [
   LIESI,
   HYLLYT,
   KEVAT,
-  stub('linna', 'Linnasota', 'Katapultit huonekalulta toiselle', '#ef8a2b', 'heitin'),
+  LINNA,
   stub('valo', 'Valon verkko', 'Piirrä valosta oma valtakuntasi', '#7b5cd6', 'prisma'),
   stub('hiiri', 'Hiirenhiljaa', 'Hiivi kissojen ohi omilla jaloillasi', '#2fa59a', 'kissa'),
 ];

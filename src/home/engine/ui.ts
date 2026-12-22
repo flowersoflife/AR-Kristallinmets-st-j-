@@ -142,7 +142,7 @@ export class Ui {
     c.el.classList.toggle('hot', !!o.hot);
   }
   /** Köydenveto: kahden puolen osuudet (0–1) samassa palkissa, keskellä esimerkiksi aika. */
-  versus(a: number, b: number, mid: string, o: { ca: string; cb: string; ia: string; ib: string; hot?: boolean }): void {
+  versus(a: number, b: number, mid: string, o: { ca: string; cb: string; ia: string; ib: string; hot?: boolean; ta?: string; tb?: string }): void {
     if (!this.duel) {
       const v = { el: h('div.hk-versus'), a: h('i'), b: h('i'), ta: h('b'), tb: h('b'), m: h('span') };
       v.el.style.setProperty('--ca', o.ca);
@@ -154,8 +154,8 @@ export class Ui {
     const d = this.duel;
     d.a.style.width = `${(Math.max(0, Math.min(1, a)) * 100).toFixed(1)}%`;
     d.b.style.width = `${(Math.max(0, Math.min(1, b)) * 100).toFixed(1)}%`;
-    d.ta.textContent = `${Math.round(a * 100)}`;
-    d.tb.textContent = `${Math.round(b * 100)}`;
+    d.ta.textContent = o.ta ?? `${Math.round(a * 100)}`;
+    d.tb.textContent = o.tb ?? `${Math.round(b * 100)}`;
     d.m.textContent = mid;
     d.m.classList.toggle('hot', !!o.hot);
   }

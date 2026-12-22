@@ -29,6 +29,7 @@
 .hk-meter i { display: block; height: 100%; border-radius: 7px; background: linear-gradient(#ffffff66, #fff0 55%), var(--c); transform-origin: 0 50%; transition: transform .3s; }
 .hk-chip b { font-weight: 400; }
 .hk-versus { position: relative; order: 9; flex: 0 0 calc(100% + 108px); max-width: 460px; height: 34px; margin-top: 13px; display: flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 13px; background: var(--ink); color: #fff; box-shadow: 0 0 0 2.5px var(--cream), 0 4px 10px 2px rgba(20,8,24,.35); font: 400 1.15rem/1 'Lilita One', sans-serif; overflow: hidden; }
+.hk-versus:only-child { flex-basis: 100%; margin-top: 4px; }
 .hk-versus > i { position: absolute; top: 0; bottom: 0; transition: width .3s; background: linear-gradient(#ffffff59, #fff0 45%, #00000026), var(--ca); }
 .hk-versus > i:nth-child(1) { left: 0; border-right: 3px solid var(--ink); }
 .hk-versus > i:nth-child(2) { right: 0; background: linear-gradient(#ffffff59, #fff0 45%, #00000026), var(--cb); border-left: 3px solid var(--ink); }
