@@ -15,13 +15,13 @@ export class CameraView {
 
   constructor(
     readonly orientation: OrientationTracker,
-    opts: { far?: number } = {},
+    opts: { far?: number; maxPixelRatio?: number } = {},
   ) {
     this.video.className = 'ar-video fade';
     this.video.playsInline = true;
     this.video.muted = true;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, opts.maxPixelRatio ?? Infinity));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.domElement.className = 'ar-canvas fade';
     this.camera = new THREE.PerspectiveCamera(
@@ -49,7 +49,7 @@ export class CameraView {
     void this.orientation.start();
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       this.video.srcObject = this.stream;

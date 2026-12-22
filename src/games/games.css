@@ -1,0 +1,103 @@
+@font-face { font-family: 'Grenze Gotisch'; font-weight: 600; font-display: swap; src: url('@fontsource/grenze-gotisch/files/grenze-gotisch-latin-600-normal.woff2') format('woff2'); }
+
+/* Pelin käyttöliittymä */
+.g-hud { --accent: #8fe6ff; position: fixed; inset: 0; z-index: 12; pointer-events: none; color: #fff; user-select: none; -webkit-user-select: none; }
+.g-hud button, .g-map, .g-stick { pointer-events: auto; }
+.g-hud [hidden] { display: none; }
+.g-round { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: rgba(8,12,28,.55); border: 1px solid rgba(255,255,255,.18); font-size: 1.05rem; color: #fff; }
+.g-hud .g-round { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 12px; }
+.g-hud .g-sound { top: calc(env(safe-area-inset-top) + 64px); }
+.g-sound.off { opacity: .45; text-decoration: line-through; }
+.g-map { position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: 12px; width: 104px; height: 104px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 25%, transparent); transition: width .3s ease, height .3s ease, top .3s ease, right .3s ease; z-index: 2; }
+.g-map.big { width: min(92vw, 62dvh); height: min(92vw, 62dvh); top: calc(env(safe-area-inset-top) + 200px); right: calc((100vw - min(92vw, 62dvh)) / 2); }
+.g-stats { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: 68px; right: 128px; font-weight: 650; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+.g-row { display: flex; justify-content: space-between; gap: 10px; font-size: 1.05rem; margin-top: 7px; white-space: nowrap; }
+.g-row em { opacity: .25; font-style: normal; }
+.g-bar { height: 9px; border-radius: 9px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.22); overflow: hidden; }
+.g-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); box-shadow: 0 0 12px var(--accent); transition: width .25s; }
+.g-bar.ice i { background: linear-gradient(90deg, #2f8fff, #aef1ff); }
+.g-bar.low i { background: #ff6a5a; box-shadow: 0 0 12px #ff6a5a; }
+.g-msg { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 128px); transform: translateX(-50%); max-width: 88vw; width: max-content; padding: 9px 16px; border-radius: 12px; background: rgba(8,12,28,.62); text-align: center; font-size: 1.02rem; line-height: 1.3; }
+.g-banner { position: absolute; left: 0; right: 0; top: 30dvh; text-align: center; opacity: 0; padding: 0 16px; }
+.g-banner b { display: block; font: 600 clamp(2.6rem, 12vw, 4.4rem)/1 'Grenze Gotisch', serif; text-shadow: 0 0 34px var(--accent), 0 2px 8px rgba(0,0,0,.6); text-wrap: balance; }
+.g-banner span { display: block; margin-top: 10px; font-size: 1.1rem; text-shadow: 0 1px 6px #000; }
+.g-banner.on { animation: g-banner 4s ease both; }
+@keyframes g-banner { 0% { opacity: 0; transform: scale(1.14); } 14%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-14px); } }
+.g-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle, transparent 25%, var(--flash)); }
+.g-flash.on { animation: hitflash .7s ease-out; }
+.g-marks { position: absolute; inset: 0; overflow: hidden; }
+.g-mark { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 9px; background: rgba(8,12,28,.6); color: var(--c); font-weight: 650; font-size: .88rem; white-space: nowrap; }
+.g-action { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 26px); transform: translateX(-50%); width: 108px; height: 108px; padding: 6px; border-radius: 50%; font-size: 1rem; font-weight: 700; line-height: 1.15; color: #fff; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 55%, #0a1024), #0a1024cc 75%); border: 2px solid var(--accent); box-shadow: 0 0 26px color-mix(in srgb, var(--accent) 45%, transparent); touch-action: manipulation; }
+.g-action:active { transform: translateX(-50%) scale(.93); }
+.g-action.empty { filter: grayscale(.9); opacity: .6; }
+.g-stick { position: absolute; left: 20px; bottom: calc(env(safe-area-inset-bottom) + 24px); width: 112px; height: 112px; border-radius: 50%; background: rgba(8,12,28,.4); border: 1.5px solid rgba(255,255,255,.28); touch-action: none; }
+.g-stick div { position: absolute; left: 32px; top: 32px; width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.65); }
+.g-stick ~ .g-action, .g-hud:has(.g-stick) .g-action { left: auto; right: 22px; transform: none; }
+.g-hud:has(.g-stick) .g-action:active { transform: scale(.93); }
+.g-reticle { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; opacity: .9; }
+.g-reticle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px #fff; }
+.g-reticle.bow { border: 2px solid rgba(255,190,120,.75); border-left-color: transparent; border-right-color: transparent; transition: transform .15s, border-color .15s; }
+.g-reticle.bow.locked { transform: scale(.72); border-color: #ff8a2b; box-shadow: 0 0 18px rgba(255,140,50,.8); }
+.g-reticle.none { display: none; }
+
+/* Kameran etsin */
+.g-reticle.finder { width: 90vw; height: 56dvh; margin: -28dvh 0 0 -45vw; border-radius: 0; --l: rgba(255,255,255,.85); background:
+  linear-gradient(var(--l),var(--l)) 0 0/26px 2px, linear-gradient(var(--l),var(--l)) 0 0/2px 26px,
+  linear-gradient(var(--l),var(--l)) 100% 0/26px 2px, linear-gradient(var(--l),var(--l)) 100% 0/2px 26px,
+  linear-gradient(var(--l),var(--l)) 0 100%/26px 2px, linear-gradient(var(--l),var(--l)) 0 100%/2px 26px,
+  linear-gradient(var(--l),var(--l)) 100% 100%/26px 2px, linear-gradient(var(--l),var(--l)) 100% 100%/2px 26px; background-repeat: no-repeat; }
+.g-reticle.finder.locked { --l: #ffe08a; }
+.g-photo { position: absolute; left: 50%; top: 46%; width: 58vw; max-width: 300px; padding: 9px 9px 0; background: #f6f3ea; color: #222; box-shadow: 0 18px 50px rgba(0,0,0,.6); animation: g-photo 2.6s ease both; text-align: center; }
+.g-photo img { display: block; width: 100%; }
+.g-photo p { margin: 0; padding: 9px 2px 11px; font-weight: 650; font-size: .95rem; }
+.g-photo b { color: #b97b00; letter-spacing: .1em; }
+@keyframes g-photo { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0; } 14%, 74% { transform: translate(-50%,-50%) rotate(-3deg); opacity: 1; } 100% { transform: translate(30vw,40dvh) rotate(12deg) scale(.15); opacity: 0; } }
+.g-album { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 14px; }
+.g-album a { display: block; background: #f6f3ea; padding: 4px 4px 14px; }
+.g-album img { display: block; width: 100%; }
+
+/* Lopputulos */
+.g-hud.done > :not(.g-result) { display: none; }
+.g-result { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(90vw, 390px); max-height: 88dvh; overflow: auto; padding: 24px 20px 18px; text-align: center; border-radius: 22px; background: rgba(8,12,28,.84); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: 0 0 70px color-mix(in srgb, var(--accent) 28%, transparent); animation: g-in .5s ease both; }
+@keyframes g-in { from { opacity: 0; transform: translate(-50%,-44%); } }
+.g-result h2 { font: 600 2.3rem/1.05 'Grenze Gotisch', serif; margin: 6px 0; text-wrap: balance; }
+.g-result p { margin: 0 0 10px; opacity: .85; line-height: 1.4; }
+.g-stars { font-size: 2.3rem; color: #ffd66b; letter-spacing: .12em; text-shadow: 0 0 22px rgba(255,200,80,.7); }
+.g-score { font: 600 3.4rem/1 'Grenze Gotisch', serif; color: var(--accent); }
+.g-best { opacity: .7; margin-bottom: 16px; font-size: .92rem; }
+.g-result .buttons { padding: 0; }
+.g-result button:not(.secondary), .g-sheet .buttons button:not(.secondary) { background: var(--accent); color: #07101f; font-weight: 700; }
+
+/* Pelivalikko */
+.g-menu { position: fixed; inset: 0; z-index: 5; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 20px) 14px calc(env(safe-area-inset-bottom) + 24px); background: linear-gradient(#0b1230, #101a35 45%, #1b2742); }
+.g-menu[hidden] { display: none; }
+.g-menu > * { max-width: 640px; margin-inline: auto; }
+.g-menu header { padding: 0 4px 14px; }
+.g-menu h1 { font: 600 2.9rem/1 'Grenze Gotisch', serif; color: #f3efe2; }
+.g-menu header p { margin: 6px 0 0; color: #b9c4dd; }
+.g-cards { display: grid; gap: 12px; }
+.g-card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-height: 172px; padding: 14px 16px; text-align: left; overflow: hidden; border-radius: 18px; background: #0a1024 center/cover; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.g-card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(5,8,22,.88)); }
+.g-card > * { position: relative; }
+.g-card b { font: 600 2rem/1 'Grenze Gotisch', serif; text-shadow: 0 0 18px var(--accent), 0 2px 5px #000; }
+.g-card span { margin-top: 5px; font-size: .96rem; line-height: 1.3; }
+.g-card i { position: absolute; top: 12px; right: 12px; font-style: normal; font-size: .8rem; padding: 3px 9px; border-radius: 9px; background: rgba(5,8,22,.7); color: var(--accent); }
+.g-card:active { transform: scale(.985); }
+.g-classics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.g-classics button { text-align: left; border-radius: 14px; background: #1c2746; }
+.g-classics b { display: block; font-size: 1rem; }
+.g-classics span { display: block; margin-top: 4px; font-size: .84rem; opacity: .75; line-height: 1.3; }
+@media (min-width: 620px) { .g-cards { grid-template-columns: 1fr 1fr; } }
+
+dialog.g-sheet { width: min(100vw, 480px); max-width: none; margin: auto auto 0; padding: 22px 20px calc(env(safe-area-inset-bottom) + 18px); color: #eef; background: #0d1530; border: 0; border-top: 2px solid var(--accent); border-radius: 24px 24px 0 0; }
+.g-sheet::backdrop { background: rgba(3,6,18,.7); }
+.g-sheet h2 { margin: 0 50px 10px 0; font: 600 2.4rem/1 'Grenze Gotisch', serif; color: var(--accent); }
+.g-sheet ol { margin: 0; padding-left: 1.3em; line-height: 1.42; }
+.g-sheet li { margin-bottom: 8px; }
+.g-sheet li::marker { color: var(--accent); font-weight: 700; }
+.g-sheet .buttons { padding: 0; }
+.g-sheet .g-close { position: absolute; right: 14px; top: 14px; }
+.g-gps { font-size: .9rem; color: #b9c4dd; }
+.g-note { margin: 10px 0 0; font-size: .84rem; color: #94a1c0; text-align: center; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .g-banner.on, .g-result { animation-duration: .01s; animation-fill-mode: both; } }

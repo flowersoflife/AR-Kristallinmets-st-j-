@@ -1,8 +1,9 @@
 :root { color-scheme: dark; font-family: system-ui, sans-serif; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #12101c; color: #eee; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12101c; color: #eee; }
 #app { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 header { padding: 10px 14px; }
+#btn-menu { float: right; padding: 9px 13px; font-size: .9rem; }
 h1 { margin: 0; font-size: 1.2rem; color: #5ef2ff; }
 #status { font-size: .85rem; opacity: .7; }
 #radar { flex: 1; min-height: 0; background: #1b1830; width: 100%; touch-action: none; }
@@ -14,6 +15,9 @@ button.secondary { background: #2b2840; }
 button.encounter { flex: none; margin: 0 14px 10px; width: calc(100% - 28px); background: linear-gradient(90deg, #1aa8ff, #9b7bff); font-weight: 600; animation: pulse 1.2s ease-in-out infinite alternate; }
 button[hidden] { display: none; }
 @keyframes pulse { from { box-shadow: 0 0 0 rgba(94,242,255,0); } to { box-shadow: 0 0 22px rgba(94,242,255,.7); } }
+
+#main-buttons { flex-wrap: wrap; }
+#main-buttons button { flex: 1 1 40%; min-width: 0; }
 
 /* AR-näkymä */
 .ar-video, .ar-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; }

@@ -4,6 +4,15 @@ Kännykällä pellolla pelattava fantasiapeli, jossa sijainti (GPS) ja AR yhdist
 
 Pelaaja luo ympärilleen noin 150 metrin pelialueen, ja pellolle syntyy taikakristalleja. Puhelin vaakatasossa näyttää tutkan; pystyyn nostettuna aukeaa kameranäkymä, jossa kristallit näkyvät valopylväinä oikeissa suunnissa. Lähellä (alle ~10 m) tulee näkyviin "Kerää kristalli" -nappi; kameranäkymässä kristallia voi myös napauttaa. Tutkan taustalla on OpenStreetMap-kartta.
 
+## Uudet pelit (pelivalikko)
+
+Peli aukeaa valikkoon. Jokaisen pelin voi pelata ulkona GPS:llä tai kokeilla sisällä ruudun ohjaimella.
+
+- **Hallan lohikäärme** – toimintapeli: tähtää ja ammu, väistä jääiskut kävelemällä, hae nuolia tulien luota.
+- **Tähtiseppä** – kävele pudonneen tähden luo ja piirrä tähtikuva kääntämällä puhelinta. Eläimet heräävät eloon.
+- **Virvatulten piiritys** – kävelyreitti piirtää valomuurin; suljettu kehä vangitsee sisällä olevat virvatulet.
+- **Uponnut pelto** – valokuvasafari merenpohjaksi muuttuneella pellolla, happi täytetään kuplalähteillä.
+
 ## Loitsukaksintaistelu (moninpeli)
 
 Paina **⚔ Kaksintaistelu**, anna velhollesi nimi ja sama pelikoodi kuin kavereilla (tai luo uusi ja jaa linkki `?peli=KOODI`). Sijainnit jaetaan julkisen MQTT-välittäjän kautta (HiveMQ, varalla EMQX), ilman omaa palvelinta. Muut pelaajat näkyvät tutkalla ja kamerassa velhoina. Nosta puhelin pystyyn, tähtää ristikolla velhoon (ristikko muuttuu vihreäksi) ja paina **🔥 Loitsu**. Osuma vie 25 elämää; nollassa kaadut ja palaat 6 s päästä.
@@ -39,4 +48,5 @@ Simulaatiotila: lisää osoitteeseen `?sim`. AR:n varatilan voi pakottaa lisää
 - `src/ar` – etsintänäkymä: kamerakuva, kristallit valopylväinä kompassisuunnissa (gyro + hitaasti korjaava kompassi)
 - `src/map` – OpenStreetMap-tiilikartta tutkan taustalle
 - `src/duel` – kaksintaistelu: säännöt (`rules.ts`, testattu), MQTT-yhteys (`net.ts`), pelitila (`game.ts`) ja kameranäkymän kerros (`finderDuel.ts`)
+- `src/games` – uudet pelit: `stage.ts` (kamera, sijainti, kartta, silmukka), `fx.ts` (varjostimet ja hiukkaset), `serpent.ts` (lohikäärme ja merihirviö), `sealife.ts`, `animals.ts`, `audio.ts` (syntetisoidut äänet) sekä pelit `dragon`, `stars`, `wisps` ja `deep`. Kaikki grafiikka luodaan koodissa. `&manual` pysäyttää silmukan, jolloin testi voi askeltaa peliä kutsulla `stage.step(dt)`.
 - `tests` – Vitest-testit

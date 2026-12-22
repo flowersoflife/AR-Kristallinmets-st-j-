@@ -20,6 +20,7 @@ import { TileLayer } from './map/tiles';
 import { OrientationTracker } from './sensors/orientation';
 import { DuelGame } from './duel/game';
 import { newGameCode } from './duel/rules';
+import { GameMenu } from './games/menu';
 
 /** Etäisyys, jolla kristallin voi kerätä. */
 const COLLECT_M = 10;
@@ -206,6 +207,7 @@ window.addEventListener('deviceorientation', (e) => {
     performance.now() - uprightSince > UPRIGHT_HOLD_MS &&
     autoFinderArmed &&
     (arena || duel?.active) &&
+    !menu.visible &&
     !inEncounter
   ) {
     uprightSince = 0;
@@ -647,6 +649,25 @@ function radarLoop(now: number): void {
   requestAnimationFrame(radarLoop);
 }
 requestAnimationFrame(radarLoop);
+
+// --- Pelivalikko ---
+const menu = new GameMenu({
+  orientation,
+  getPos: () => pos,
+  getAccuracy: () => raw?.accuracy ?? null,
+  onBusy: (busy) => {
+    // Pelin aikana tutka ei piirrä eikä avaa omaa kameranäkymäänsä.
+    inEncounter = busy;
+    appEl.classList.toggle('dimmed', busy);
+    if (!busy) draw();
+  },
+  classics: [
+    { title: 'Kristallinmetsästäjä', tagline: 'Etsi kristallit pellolta', open: () => {} },
+    { title: 'Loitsukaksintaistelu', tagline: 'Moninpeli kavereille', open: openDuelDialog },
+  ],
+});
+if (params.get('peli')) menu.hide();
+$('btn-menu').addEventListener('click', () => menu.show());
 
 window.addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas);
