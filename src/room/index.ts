@@ -38,15 +38,31 @@ export async function playRoom(orientation: OrientationTracker, mode: 'xr' | 'gy
   try {
     const session = mode === 'xr' ? requestXr(hud.root) : null;
     const closed = new Promise<null>((res) => hud.closeBtn.addEventListener('click', () => res(null)));
-    hud.hint('Käynnistetään…');
+    const say = (t: string) => {
+      hud.hint(t);
+      hud.endFrame(); // ruutusilmukka ei vielä pyöri, joten teksti näytetään heti
+    };
+    say(session ? 'Avataan AR-kameraa. Jos puhelin kysyy lupaa, salli se.' : 'Avataan kameraa…');
     if (session) {
-      const xr = new XrView(await timeout(session, 60000, 'AR'));
+      // Jos istunto valmistuu vasta luovuttamisen jälkeen, se suljetaan heti.
+      let gaveUp = false;
+      session.then((x) => gaveUp && void x.end().catch(() => {})).catch(() => {});
+      const opened = await Promise.race([timeout(session, 25000, 'AR-kamera'), closed]).catch((e) => {
+        gaveUp = true;
+        throw e;
+      });
+      if (!opened) {
+        gaveUp = true;
+        return;
+      }
+      const xr = new XrView(opened);
       view = xr;
-      await xr.start();
+      say('Kamera avautui. Liikuta puhelinta rauhallisesti puolelta toiselle.');
+      if ((await Promise.race([xr.start(), closed])) === null) return;
     } else {
       const gyro = new GyroView(orientation);
       view = gyro;
-      await gyro.start();
+      if ((await Promise.race([gyro.start(), closed])) === null) return;
     }
     const v = view;
     const quit = Promise.race([closed, new Promise<null>((res) => (v.onClosed = () => res(null)))]);

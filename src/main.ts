@@ -667,6 +667,7 @@ const menu = new GameMenu({
   ],
 });
 if (params.get('peli')) menu.hide();
+else if (params.has('seinat')) void menu.openRoomSheet();
 $('btn-menu').addEventListener('click', () => menu.show());
 
 window.addEventListener('resize', resize);

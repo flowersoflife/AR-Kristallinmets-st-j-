@@ -1,5 +1,6 @@
 import { GAMES, type LaunchContext, playGame } from './index';
 import type { GameInfo } from './stage';
+import { chromeLink, isSamsungBrowser } from '../room/browser';
 import { ROOM_INFO } from '../room/info';
 
 const h = (tag: string, cls = '', text = ''): HTMLElement => {
@@ -104,7 +105,7 @@ export class GameMenu {
   }
 
   /** Huonepelin aloitus: seinien tunnistus, jos puhelin tukee sitä, muuten kulmat merkitään itse. */
-  private async openRoomSheet(error = ''): Promise<void> {
+  async openRoomSheet(error = ''): Promise<void> {
     const s = this.sheet;
     clearInterval(this.gpsTimer);
     s.style.setProperty('--accent', ROOM_INFO.accent);
@@ -130,6 +131,18 @@ export class GameMenu {
     auto.hidden = !ok;
     auto.disabled = manual.disabled = false;
     if (!ok) manual.className = '';
+    const android = /Android/i.test(navigator.userAgent);
+    if (android && (isSamsungBrowser() || error)) {
+      // Samsungin selaimessa AR jää mustaksi, joten tarjotaan ensin Chromea.
+      const chrome = h('button', '', 'Avaa Chromessa');
+      chrome.addEventListener('click', () => (location.href = chromeLink()));
+      row.append(chrome);
+      if (isSamsungBrowser()) {
+        auto.hidden = true;
+        manual.className = 'secondary';
+        status.textContent = 'Tämä sivu on auki Samsungin selaimessa, jossa huoneen tunnistus voi jäädä mustaksi. Avaa peli Chromessa.';
+      }
+    }
     const run = async (mode: 'xr' | 'gyro') => {
       const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
       if (mode === 'gyro') void DOE.requestPermission?.().catch(() => {});
@@ -142,7 +155,7 @@ export class GameMenu {
         await game;
       } catch (e) {
         console.error(e);
-        failed = `Huoneen tunnistus ei käynnistynyt (${(e as Error).message}). Kokeile merkitä kulmat itse.`;
+        failed = `Huoneen tunnistus ei käynnistynyt (${(e as Error).message}). Avaa peli Chromessa tai merkitse kulmat itse.`;
       } finally {
         this.ctx.onBusy(false);
         this.show();
