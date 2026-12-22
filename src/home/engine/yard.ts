@@ -480,10 +480,14 @@ export class Yard {
       if (!on) return;
       const s = this.ballCol.get(h1) ?? this.ballCol.get(h2);
       if (!s || s.hit) return;
-      const b = this.byCol.get(h1) ?? this.byCol.get(h2);
-      if (!b) return;
+      const b = this.byCol.get(h1) ?? this.byCol.get(h2) ?? null;
       s.hit = true;
-      this.onBall?.(s, null, b);
+      // Vaakapinta: osumakohta on pallon alla.
+      const p = s.body.translation();
+      const at = { x: p.x * u, y: p.y * u, z: p.z * u };
+      const y = at.y - s.r * u;
+      const under = b ? null : this.home.cast(at, { x: 0, y: -1, z: 0 }, s.r * u * 2);
+      this.onBall?.(s, b ? null : (under ?? { kind: 'thing', point: { x: at.x, y, z: at.z }, normal: { x: 0, y: 1, z: 0 }, dist: s.r * u, wall: -1, platform: null }), b);
     });
     const breaks: [Block, number][] = [];
     this.queue.drainContactForceEvents((e) => {

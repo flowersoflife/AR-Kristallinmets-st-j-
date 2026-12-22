@@ -95,12 +95,12 @@
 /* Alareunan kortit */
 .hk-dock { position: absolute; z-index: 4; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; justify-content: center; align-items: flex-end; gap: 9px; padding: 0 10px; pointer-events: none; }
 .hk-tool { position: relative; pointer-events: auto; flex: 0 1 82px; min-width: 0; height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 4px 3px 17px; border-radius: 19px; background: linear-gradient(#fffdf6, var(--paper)); box-shadow: 0 0 0 3px var(--ink), 0 7px 0 2px var(--ink), 0 12px 18px 4px rgba(20,8,24,.3); transition: transform .12s, filter .15s; }
-.hk-tool .hk-pic { position: absolute; left: 50%; top: -20px; width: 82px; height: 82px; transform: translateX(-50%); filter: drop-shadow(0 3px 2px rgba(40,20,40,.35)); transition: transform .15s; }
+.hk-tool .hk-pic { position: absolute; left: 50%; top: 21px; width: min(82px, 100% + 15px); height: auto; aspect-ratio: 1; transform: translate(-50%, -50%); filter: drop-shadow(0 3px 2px rgba(40,20,40,.35)); transition: transform .15s; }
 .hk-tool span { font: 400 .92rem/1.25 'Lilita One', sans-serif; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hk-tool em { display: flex; align-items: center; gap: 1px; position: absolute; bottom: -13px; padding: 2px 8px 2px 4px; border-radius: 9px; background: var(--ink); color: #ffd75e; font: 400 .98rem/1.1 'Lilita One', sans-serif; box-shadow: 0 0 0 2px var(--cream); }
 .hk-tool em .hk-i { width: 1em; height: 1em; }
 .hk-tool.on { transform: translateY(-12px); background: linear-gradient(#fff, color-mix(in srgb, var(--accent) 45%, #fff)); box-shadow: 0 0 0 4px var(--gold), 0 0 0 7px var(--ink), 0 12px 20px 6px rgba(20,8,24,.35); }
-.hk-tool.on .hk-pic { transform: translateX(-50%) scale(1.12); }
+.hk-tool.on .hk-pic { transform: translate(-50%, -50%) scale(1.12); }
 .hk-tool.poor { filter: saturate(.25) brightness(.82); }
 .hk-tool.poor em { color: #ff9a86; }
 .hk-tool:active { transform: translateY(3px); }

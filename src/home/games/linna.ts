@@ -14,8 +14,8 @@ import { type Fort, type FortId, fort } from './linnat';
 
 type Ammo = 'lumi' | 'jarkale' | 'pommi' | 'tuli';
 const AMMO: Record<Ammo, { name: string; pic: string; model: string; r: number; density: number; trail: string; tint: string }> = {
-  lumi: { name: 'Lumipallo', pic: 'lumipallo', model: 'lumipallo', r: 0.52, density: 4.4, trail: '#ffffff', tint: '#ffffff' },
-  jarkale: { name: 'Järkäle', pic: 'jarkale', model: 'jarkale', r: 0.74, density: 7.5, trail: '#cbbba4', tint: '#ffffff' },
+  lumi: { name: 'Lumi', pic: 'lumipallo', model: 'lumipallo', r: 0.52, density: 4.4, trail: '#ffffff', tint: '#ffffff' },
+  jarkale: { name: 'Kivi', pic: 'jarkale', model: 'jarkale', r: 0.74, density: 7.5, trail: '#cbbba4', tint: '#ffffff' },
   pommi: { name: 'Pommi', pic: 'pommi', model: 'pommi', r: 0.5, density: 3, trail: '#6d6470', tint: '#ffffff' },
   tuli: { name: 'Tuli', pic: 'tuli', model: 'tulipallo', r: 0.5, density: 2.4, trail: '#ff9a3a', tint: '#ffffff' },
 };
@@ -60,7 +60,7 @@ const HOTO: Foe = { name: 'Hötö', gen: 'Hötön', model: 'hiisi', color: '#5fb
 const HYHMA: Foe = { name: 'Hyhmä', gen: 'Hyhmän', model: 'halla', color: '#4fb0ff', fort: 'jaalinna', err: 0.12, wit: 0.5 };
 const LEVELS: LevelInfo[] = [
   { name: 'Ensilaukaus', goal: 'Riko hiiden kristallit ennen kuin omasi särkyvät', foes: [HOTO], mine: 'kivilinna', ammo: {}, mason: 0, wind: 0, outpost: false, gift: false, aim: 1, par: 5 },
-  { name: 'Jäälinna', goal: 'Hallan muurit ovat liukkaat ja hauraat', foes: [HYHMA], mine: 'kivilinna', ammo: { jarkale: 2 }, mason: 0, wind: 0.08, outpost: false, gift: false, aim: 0.8, par: 7, tip: ['Järkäle on raskas ja murtaa muurin kerralla. Niitä on vain kaksi.', 'jarkale'] },
+  { name: 'Jäälinna', goal: 'Hallan muurit ovat liukkaat ja hauraat', foes: [HYHMA], mine: 'kivilinna', ammo: { jarkale: 2 }, mason: 0, wind: 0.08, outpost: false, gift: false, aim: 0.8, par: 7, tip: ['Kivi on raskas ja murtaa muurin kerralla. Niitä on vain kaksi.', 'jarkale'] },
   {
     name: 'Kaksoistornit', goal: 'Katkaise tukipylväät, niin torni kaatuu', foes: [{ name: 'Köysi', gen: 'Köyden', model: 'kiipija', color: '#a562e8', fort: 'tornit', err: 0.1, wit: 0.6, ammo: { jarkale: 1 }, mason: 1 }],
     mine: 'kivilinna', ammo: { jarkale: 2, pommi: 2 }, mason: 1, wind: 0.14, outpost: true, gift: false, aim: 0.62, par: 8, tip: ['Sinulla on nyt kaksi katapulttia. Napauta sitä, jolla haluat ampua.', 'heitin'],
@@ -237,7 +237,7 @@ void paint(vec3 p, vec3 n, float kind, vec2 wuv, inout vec3 add, inout float dar
     float ins = smoothstep(0.0, 0.06, e);
     float sp = n3(p * 55.0);
     vec3 c = vec3(0.84, 0.91, 1.0) * (0.66 - 0.18 * uDark + 0.12 * sp) * (1.0 - 0.5 * gShade) + gLit * 0.5;
-    c += step(0.86, h13(floor(p * 420.0))) * 0.12;
+    c += step(0.95, h13(floor(p * 300.0))) * 0.1;
     add = mix(add, c, ins * 0.96);
     dark = 1.0 - (1.0 - dark) * (1.0 - ins * 0.96);
     float ang = atan(p.z - uYard[i].z, p.x - uYard[i].x);
@@ -386,7 +386,13 @@ class War implements Run {
     st.setHome(home, warPaint);
     st.setMood({ ...MOODS.dusk, dark: 0.26, sun: 2.1, sunColor: '#ffcf9a' });
     void loadPhysics();
-    this.seats = findSeats(home, fort(this.lv.mine)).filter((s) => this.rivals(s).length >= this.lv.foes.length || s.kind === 'isle');
+    // Enintään kahdeksan paikkaa, mahdollisimman erilaiset ensin.
+    const all = findSeats(home, fort(this.lv.mine)).filter((s) => this.rivals(s).length >= this.lv.foes.length || s.kind === 'isle');
+    this.seats = [];
+    for (const gap of [1.25, 1, 0.85]) for (const s of all) {
+      const same = this.seats.filter((q) => q.platform === s.platform).length;
+      if (this.seats.length < 8 && !this.seats.includes(s) && (gap < 1 || !same) && this.seats.every((q) => Math.hypot(q.x - s.x, (q.y - s.y) * 0.7, q.z - s.z) > gap)) this.seats.push(s);
+    }
     for (const s of this.seats) {
       const g = new Rig(st.toys, 'torni3', RED, 4.2 * s.u);
       g.look(5, 0.3);
@@ -566,6 +572,7 @@ class War implements Run {
     const gunner = new Puppet(st.toys, s.model, s.color, s.model === 'peikko' ? 0.085 : 0.095);
     const g = this.beside(at, yaw);
     gunner.put(g, yaw);
+    if (s.foe?.name === 'Kuningas') this.crowns.push({ rig: new Rig(st.toys, 'kruunu', '#ffd24a', 0.085), on: gunner });
     s.engines.push({ rig, gunner, isle, at, yaw, want: yaw, cock: 0, swing: 0, out: 0, main, load: 1 });
   }
   private beside(at: P3, yaw: number): P3 {
@@ -1314,6 +1321,12 @@ class War implements Run {
       if (s.id && this.phase !== 'over' && s.gems) ui.mark(st, `fort${s.id}`, tall, `${s.name} <small>${'◆'.repeat(s.gems)}</small>`, 'bad', this.phase === 'aim' && this.now.human);
       for (const e of s.engines) this.drawEngine(s, e, dt);
     }
+    for (const c of this.crowns) {
+      c.on.point('head', 0, 0.42, 0, c.rig.pos);
+      c.rig.yaw = c.on.yaw;
+      c.rig.pitch = 0.12;
+      c.rig.write();
+    }
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       r.t += dt;
@@ -1412,6 +1425,7 @@ class War implements Run {
     if (e.out) ui.mark(st, `out${s.id}${e.main}`, top, 'Rikki', 'bad');
   }
   private cup: Map<Engine, Rig> | null = null;
+  private readonly crowns: { rig: Rig; on: Puppet }[] = [];
 
   /** Ritsan nauha, lentorata ja viime laukauksen jälki. */
   private drawAim(dt: number): void {
@@ -1448,15 +1462,15 @@ class War implements Run {
     const hit = y.trace(p, v, y.wind, 3, 0.03, 0.06);
     const end = hit?.t ?? 2.2;
     const see = this.lv.aim >= 1 ? end : end * this.lv.aim;
-    const n = Math.min(40, Math.ceil(see / 0.042));
+    const n = Math.min(60, Math.ceil(see / 0.03));
     const run = (this.t * 1.6) % 1;
     for (let i = 0; i < n; i++) {
-      const t = (i + run) * 0.042;
+      const t = (i + run) * 0.03;
       if (t > see || t < 0.03) continue;
       Yard.at(p, v, y.wind, t, V0);
       const k = 1 - t / (see + 0.05);
-      fx.mark(Fig.Glow, V0, 0.03 * (0.5 + 0.5 * k), hot, 0.35 + 0.65 * k, 0.45);
-      fx.mark(Fig.Glow, V0, 0.013, '#ffffff', 0.9 * (0.3 + 0.7 * k), 0.8);
+      fx.mark(Fig.Glow, V0, 0.026 * (0.5 + 0.5 * k), hot, 0.35 + 0.65 * k, 0.45);
+      fx.mark(Fig.Glow, V0, 0.011, '#ffffff', 0.9 * (0.3 + 0.7 * k), 0.8);
     }
     if (hit && this.lv.aim >= 1) {
       fx.mark(Fig.Ring, hit.p, 0.075 + 0.01 * Math.sin(this.t * 8), hot, 1, 0.5);
@@ -1504,6 +1518,7 @@ class War implements Run {
         e.gunner.remove();
       }
     }
+    for (const c of this.crowns) c.rig.remove();
     for (const r of this.cup?.values() ?? []) r.remove();
     this.gift?.rig.remove();
     this.gift?.cargo.remove();
@@ -1527,7 +1542,7 @@ export const LINNA: GameDef = {
     { pic: 'heitin', text: 'Vedä katapulttia taaksepäin kuin ritsaa ja päästä irti.' },
     { pic: 'kristalli', text: 'Riko vastustajan kristallit. Osu suoraan tai kaada linna niiden päältä.' },
     { pic: 'kaari', text: 'Kaari lentää muurien ja huonekalujen yli, suora iskee kovemmin.' },
-    { pic: 'pommi', text: 'Pommi, järkäle ja tuli ovat vahvoja mutta niitä on vähän. Muurari korjaa linnasi, mutta vie vuoron.' },
+    { pic: 'pommi', text: 'Pommi, kivi ja tuli ovat vahvoja mutta niitä on vähän. Muurari korjaa linnasi, mutta vie vuoron.' },
   ],
   levels: LEVELS.map((l) => ({ name: l.name, goal: l.goal })),
   duo: 'Kaksintaistelu samalla puhelimella',
