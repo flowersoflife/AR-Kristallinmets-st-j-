@@ -29,6 +29,8 @@ export class XrDriver implements Driver {
   onScan: ((frame: XRFrame, ref: XRReferenceSpace, pose: XRViewerPose, dt: number) => void) | null = null;
   ended = false;
   hitSource: XRHitTestSource | null = null;
+  /** Saiko mittaus puhelimelta syvyyskuvan? */
+  depth = false;
   private pinned = false;
   private anchor: XRAnchor | null = null;
   private anchorAsked = false;
@@ -71,6 +73,9 @@ export class XrDriver implements Driver {
     await timeout(pose, 15000, 'Puhelimen paikannus');
   }
 
+  get tech(): string {
+    return `tarkkuus ${Math.round(XR_SCALE * this.scale * 100)} % · syvyys ${this.depth ? 'kyllä' : 'ei'}`;
+  }
   private frame(frame: XRFrame, dt: number): void {
     const ref = this.renderer.xr.getReferenceSpace();
     if (!ref || this.ended) return;

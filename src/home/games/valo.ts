@@ -241,6 +241,13 @@ class Net implements Run {
       return;
     }
     if (!this.count(this.turn)) this.turn = this.other;
+    if (this.human(this.turn) && !this.room()) {
+      // Täysi huone: loput prismat eivät enää mahdu mihinkään.
+      ui.say('Uusi prisma ei enää mahdu mihinkään.', 3, 'prisma');
+      this.left[this.turn].prisma = this.left[this.turn].korkea = 0;
+      this.begin();
+      return;
+    }
     this.pt = 0;
     this.spot = null;
     this.mv = null;
@@ -264,6 +271,11 @@ class Net implements Run {
       this.brain = this.search(this.turn, this.lv.foe.wit);
     }
     this.status();
+  }
+  /** Onko vuorossa olevalla vielä yhtään laillista siirtoa? */
+  private room(): boolean {
+    const l = this.left[this.turn];
+    return this.spots.some((s) => (l.prisma > 0 && this.board.plan(this.turn, s).ok) || (l.korkea > 0 && this.board.plan(this.turn, s, TALL).ok));
   }
   private next(): void {
     this.turn = this.other;
@@ -542,7 +554,7 @@ class Net implements Run {
       stars,
       title: c.duo ? `${name} voitti!` : won ? 'Huone loistaa!' : `${this.lv.foe.name} peitti huoneen`,
       text: c.duo ? 'Vaihtakaa aloittajaa ja ottakaa uusi erä.' : won ? (stars === 3 ? 'Mestarillinen valon verkko!' : 'Kolme tähteä irtoaa, kun johdat vähintään 15 prosenttiyksiköllä.') : 'Suuret kolmiot voittavat pienet. Etsi paikat, joista näkee kauas.',
-      rows: [['Sinun valosi', pc(a)], [c.duo ? 'Violetti' : this.lv.foe.name, pc(b)], ['Vangitut prismat', String(this.captured)]],
+      rows: [[c.duo ? 'Kulta' : 'Sinun valosi', pc(a)], [c.duo ? 'Violetti' : this.lv.foe.name, pc(b)], ['Vangitut prismat', String(this.captured)]],
       score: Math.round(a * 1000),
       hero: won ? 'prisma' : this.lv.foe.model,
     };
@@ -833,12 +845,12 @@ class Net implements Run {
     this.botT += dt;
     if (this.botT < 0.2) return;
     this.botT = 0;
-    const g = this.search(1, skill);
+    const g = this.search(this.turn, skill);
     let r = g.next();
     while (!r.done) r = g.next();
     if (r.value) this.go(r.value);
     else {
-      this.left[1].prisma = this.left[1].korkea = 0;
+      this.left[this.turn].prisma = this.left[this.turn].korkea = 0;
       this.next();
     }
   }

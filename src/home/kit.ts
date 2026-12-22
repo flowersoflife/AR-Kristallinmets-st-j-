@@ -245,6 +245,7 @@ export class Shell {
           h('div.hk-ribbon', 'Tauko'),
           h('p', g.title),
           h('div.hk-levels', this.btn('Jatka', '', () => pick('go'), 'next'), this.btn('Aloita alusta', 'soft', () => pick('again'), 'again'), this.btn('Valikkoon', 'soft', () => pick('menu'), 'back')),
+          h('p.hk-tech', this.st.tech),
         ),
       );
     }, this.closed);

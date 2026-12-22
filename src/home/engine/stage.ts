@@ -53,6 +53,8 @@ interface Lamp {
   score: number;
 }
 
+declare const __BUILD__: string;
+
 /** Laitteen puoli: AR-istunto tai mallihuone. */
 export interface Driver {
   readonly kind: 'xr' | 'free';
@@ -66,6 +68,8 @@ export interface Driver {
   onClosed: (() => void) | null;
   /** Huoneen koordinaatiston siirtymä, jota laite korjaa ankkurin avulla. */
   readonly rootMatrix: THREE.Matrix4;
+  /** Lyhyt tekninen tila taukovalikkoon. */
+  readonly tech?: string;
   /** Katsekulman kääntö ja kävely ilman AR:ää. */
   look?(dx: number, dy: number): void;
   dispose(): Promise<void>;
@@ -196,8 +200,16 @@ export class Stage {
   private readonly pool: Lamp[] = [];
   private frames = 0;
 
+  /** Tekniset tiedot taukovalikkoon: niistä näkee vian syyn yhdestä kuvakaappauksesta. */
+  get tech(): string {
+    const n = this.home?.surfaces.length ?? 0;
+    return [`${Math.round(this.rate)} kuvaa/s`, `${n} pintaa`, this.driver.tech, __BUILD__].filter(Boolean).join(' · ');
+  }
+  private rate = 30;
+
   tick(dt: number): void {
     this.time += dt;
+    if (dt > 0) this.rate += (1 / dt - this.rate) * 0.04;
     toyUniforms.uTime.value = this.time;
     this.root.matrix.copy(this.driver.rootMatrix);
     this.root.matrixWorldNeedsUpdate = true;

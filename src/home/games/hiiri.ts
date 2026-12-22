@@ -1345,7 +1345,8 @@ class Heist implements Run {
       const p = home.at(home.nearestFree(this.me, 0.14));
       this.fake = new THREE.Vector3(p.x, 1.35, p.z);
     }
-    if (this.over || this.swap || dt <= 0) return;
+    if (this.swap) this.swap.click();
+    if (this.over || dt <= 0) return;
     const f = this.fake;
     const b = this.plan;
     b.t += dt;

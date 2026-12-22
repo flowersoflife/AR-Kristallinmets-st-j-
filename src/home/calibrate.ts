@@ -328,7 +328,7 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
         return;
       }
       if (!info) return;
-      depthOk = true;
+      depthOk = drv.depth = true;
       const i = info;
       depth.add(sampleDepth((x, y) => i.getDepthInMeters(x, y), v.projectionMatrix, v.transform.matrix));
       const msg = shotOf(i, (drv.session as unknown as { depthDataFormat?: string }).depthDataFormat === 'float32', raw, v);
