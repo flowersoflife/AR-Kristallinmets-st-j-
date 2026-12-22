@@ -141,6 +141,25 @@ export class Ui {
     if (c.bar && o.bar !== undefined) c.bar.style.transform = `scaleX(${Math.max(0, Math.min(1, o.bar)).toFixed(3)})`;
     c.el.classList.toggle('hot', !!o.hot);
   }
+  /** Köydenveto: kahden puolen osuudet (0–1) samassa palkissa, keskellä esimerkiksi aika. */
+  versus(a: number, b: number, mid: string, o: { ca: string; cb: string; ia: string; ib: string; hot?: boolean }): void {
+    if (!this.duel) {
+      const v = { el: h('div.hk-versus'), a: h('i'), b: h('i'), ta: h('b'), tb: h('b'), m: h('span') };
+      v.el.style.setProperty('--ca', o.ca);
+      v.el.style.setProperty('--cb', o.cb);
+      v.el.append(v.a, v.b, icon(o.ia), v.ta, v.m, v.tb, icon(o.ib));
+      this.stats.append(v.el);
+      this.duel = v;
+    }
+    const d = this.duel;
+    d.a.style.width = `${(Math.max(0, Math.min(1, a)) * 100).toFixed(1)}%`;
+    d.b.style.width = `${(Math.max(0, Math.min(1, b)) * 100).toFixed(1)}%`;
+    d.ta.textContent = `${Math.round(a * 100)}`;
+    d.tb.textContent = `${Math.round(b * 100)}`;
+    d.m.textContent = mid;
+    d.m.classList.toggle('hot', !!o.hot);
+  }
+  private duel: { el: HTMLElement; a: HTMLElement; b: HTMLElement; ta: HTMLElement; tb: HTMLElement; m: HTMLElement } | null = null;
   dropChip(id: string): void {
     this.chips.get(id)?.el.remove();
     this.chips.delete(id);
@@ -286,6 +305,7 @@ export class Ui {
   clear(): void {
     this.setTools([]);
     this.stats.replaceChildren();
+    this.duel = null;
     this.chips.clear();
     this.extra.replaceChildren();
     for (const m of this.live.values()) m.el.remove();

@@ -86,22 +86,22 @@ def heart_flower(stage=3):
     stem = tube(bezier((0, 0, 0), (0.05, h * 0.5, 0.0), (0, h, 0.0), 6), [0.034, 0.028, 0.026, 0.025, 0.026, 0.034], g, 'leaf')
     L = [leaves, (stem, 90, 60)]
     if stage == 1:
-        bud = ball((0.085, 0.12, 0.085), (0, h + 0.07, 0), '#ff7fa8', 'leaf').bump(lambda P: 0.008 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 5 + P[:, 1] * 24)).shade(h, h + 0.18, 0.8, 1.1)
+        bud = ball((0.085, 0.12, 0.085), (0, h + 0.07, 0), '#ffffff', 'leaf', tint=1.0).bump(lambda P: 0.008 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 5 + P[:, 1] * 24)).shade(h, h + 0.18, 0.8, 1.1)
         return {'': Part(L + [(bud, 260, 50), around(petal(0.13, 0.05, '#3c8a45', '#7cc75a', 0.85, 0.1, 0.5), 5, 0, 0, h - 0.02, 0.02)])}
     k = 1.0 if stage == 2 else 1.3
-    L += [around(petal(0.27 * k, 0.1 * k, '#d8326f', '#ff8fb4', 0.42, 0.62, 0.35, n=7), 6, 0, 0, h, 0.012),
-          around(petal(0.21 * k, 0.082 * k, '#e8487f', '#ffc3d6', 0.72, 0.6, 0.45, n=6), 6, 30, 0, h + 0.012, 0.01),
-          around(petal(0.13 * k, 0.05 * k, '#ff7fa4', '#ffe3ec', 0.95, 0.5, 0.5, n=5), 5, 10, 0, h + 0.02, 0.008)]
+    L += [around(petal(0.27 * k, 0.1 * k, '#a8a8a8', '#ffffff', 0.42, 0.62, 0.35, n=7, tint=1.0), 6, 0, 0, h, 0.012),
+          around(petal(0.21 * k, 0.082 * k, '#c4c4c4', '#ffffff', 0.72, 0.6, 0.45, n=6, tint=0.8), 6, 30, 0, h + 0.012, 0.01),
+          around(petal(0.13 * k, 0.05 * k, '#e4e4e4', '#ffffff', 0.95, 0.5, 0.5, n=5, tint=0.55), 5, 10, 0, h + 0.02, 0.008)]
     L.append((ball((0.042 * k, 0.05 * k, 0.042 * k), (0, h + 0.055 * k, 0), '#ffe27a', 'glow'), 90, 30))
     if stage == 3:
         for a in (40, 160, 280):
             c, s_ = np.cos(np.radians(a)), np.sin(np.radians(a))
             b = tube(bezier((0, 0.12, 0), (0.14 * c, 0.2, 0.14 * s_), (0.25 * c, 0.33, 0.25 * s_), 5), [0.018, 0.017, 0.016, 0.016, 0.018], g, 'leaf')
-            L += [(b, 60, 50), (ball((0.05, 0.066, 0.05), (0.25 * c, 0.375, 0.25 * s_), '#ffc3d6', 'leaf'), 90, 30), around(petal(0.08, 0.03, '#3c8a45', '#7cc75a', 0.8, 0.1, 0.5, n=4, m=3), 4, 0, 0, 0.315, 0.012).move(0.25 * c, 0, 0.25 * s_)]
+            L += [(b, 60, 50), (ball((0.05, 0.066, 0.05), (0.25 * c, 0.375, 0.25 * s_), '#ffffff', 'leaf', tint=0.9), 90, 30), around(petal(0.08, 0.03, '#3c8a45', '#7cc75a', 0.8, 0.1, 0.5, n=4, m=3), 4, 0, 0, 0.315, 0.012).move(0.25 * c, 0, 0.25 * s_)]
     return {'': Hidden(L, ball((0.09 * k, 0.05, 0.09 * k), (0, h, 0)))}
 
 
-def crystal(pts, c0='#5fb4f2', c1='#eafaff', mat='ice', n=6):
+def crystal(pts, c0='#7cc0f0', c1='#f4fcff', mat='ice', n=6):
     """Rypäs kuusikulmaisia kiteitä: pts = [(x, z, kallistus-x, kallistus-z, säde, korkeus)]."""
     s = None
     for x, z, rx, rz, r, h in pts:
@@ -116,6 +116,7 @@ def frost_heart(stage=3):
     k = [0.55, 0.8, 1.05][stage - 1]
     n = [4, 6, 8][stage - 1]
     s = crystal([(x * k, z * k, a, b, r * (0.75 + 0.25 * k), h * k) for x, z, a, b, r, h in P3[:n]])
+    s = s.paint(lambda P: P[:, 0] * 0 + 1, tint=0.85)
     base = ball((0.24 * k, 0.05, 0.24 * k), (0, 0, 0), SNOW, 'snow').bump(lambda P: 0.03 * noise(P, 12))
     core = ball(0.05 * k, (0, 0.16 * k, 0.1 * k), '#c4f1ff', 'glow')
     return {'': Part([(s, 150 + 60 * n, 100, 30), (base, 200, 50), (core, 60, 20)])}

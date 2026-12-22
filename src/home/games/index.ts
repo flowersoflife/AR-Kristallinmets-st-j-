@@ -1,5 +1,6 @@
 import type { GameDef } from '../kit';
 import { HYLLYT } from './hyllyt';
+import { KEVAT } from './kevat';
 import { LIESI } from './liesi';
 
 const stub = (id: string, title: string, tagline: string, accent: string, hero: string): GameDef => ({
@@ -10,7 +11,7 @@ const stub = (id: string, title: string, tagline: string, accent: string, hero: 
 export const GAMES: GameDef[] = [
   LIESI,
   HYLLYT,
-  stub('kevat', 'Kevät ja Halla', 'Kasvata kukkameri ennen jäätä', '#4fae5b', 'halla'),
+  KEVAT,
   stub('linna', 'Linnasota', 'Katapultit huonekalulta toiselle', '#ef8a2b', 'heitin'),
   stub('valo', 'Valon verkko', 'Piirrä valosta oma valtakuntasi', '#7b5cd6', 'prisma'),
   stub('hiiri', 'Hiirenhiljaa', 'Hiivi kissojen ohi omilla jaloillasi', '#2fa59a', 'kissa'),

@@ -112,6 +112,8 @@ export function seeded(seed: number): () => number {
   };
 }
 
+/** Korkein pinta, jonka seisova pelaaja vielä näkee (m). */
+export const SEEN = 1.72;
 /** Pelipaikka huoneessa: huonekalun päällä, lattialla tai ilmassa leijuvalla saarella. */
 export interface Site extends P3 {
   r: number;
@@ -131,7 +133,8 @@ export function pickSites(home: Home, o: { min: number; max: number; r: number; 
     return true;
   };
   // Huonekalut: ensin yksi paikka joka pinnalle, sitten isoille toinen ja kolmas.
-  const tops = home.surfaces.filter((p) => p.y < Math.min(2.15, home.height - 0.3));
+  // Silmien korkeuden yläpuolella olevaa pintaa ei näe, joten sinne ei sijoiteta mitään.
+  const tops = home.surfaces.filter((p) => p.y < Math.min(SEEN, home.height - 0.35));
   const lists = tops.map((p) => {
     const big = home.spots(p, o.r, 4, o.gap - 2 * o.r);
     return big.length ? big : home.spots(p, o.low ?? o.r * 0.7, 2, o.gap - 2 * o.r);

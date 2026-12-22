@@ -77,11 +77,11 @@ interface LevelInfo {
 }
 const LEVELS: LevelInfo[] = [
   { name: 'Ensimmäinen lento', goal: 'Valloita hiisien kylä', foes: [{ team: 2, pace: 7, wit: 0.25, start: 10 }], min: 6, max: 7, powers: [], towers: 0, neutral: [4, 8], start: 22, grace: 60, par: 95 },
-  { name: 'Naapurikahakka', goal: 'Hiidet valloittavat vapaita kyliä. Ehdi ensin!', foes: [{ team: 2, pace: 4, wit: 0.55, start: 20 }], min: 8, max: 10, powers: ['salama'], towers: 1, neutral: [6, 12], start: 20, grace: 40, par: 130 },
-  { name: 'Vartiotornit', goal: 'Tornit ampuvat ohi lentäviä. Kierrä tai valtaa ne', foes: [{ team: 3, pace: 3.4, wit: 0.7, start: 22 }], min: 9, max: 12, powers: ['salama', 'kilpi'], towers: 3, neutral: [7, 14], start: 20, grace: 34, par: 150 },
+  { name: 'Naapurikahakka', goal: 'Hiidet valloittavat vapaita kyliä. Ehdi ensin!', foes: [{ team: 2, pace: 5, wit: 0.5, start: 15 }], min: 8, max: 10, powers: ['salama'], towers: 1, neutral: [6, 12], start: 20, grace: 40, par: 130 },
+  { name: 'Vartiotornit', goal: 'Tornit ampuvat ohi lentäviä. Kierrä tai valtaa ne', foes: [{ team: 3, pace: 4.2, wit: 0.6, start: 18 }], min: 9, max: 12, powers: ['salama', 'kilpi'], towers: 3, neutral: [7, 14], start: 20, grace: 34, par: 150 },
   { name: 'Kruununryöstö', goal: 'Pidä huoneen korkein paikka 60 sekuntia', foes: [{ team: 2, pace: 2.6, wit: 0.85, start: 26 }], min: 8, max: 11, powers: ['salama', 'kilpi', 'tuuli'], towers: 1, crown: 60, neutral: [7, 13], start: 22, grace: 26, par: 150 },
   { name: 'Kolmen kuninkaan sota', goal: 'Kaksi vastustajaa, jotka taistelevat myös keskenään', foes: [{ team: 2, pace: 3, wit: 0.75, start: 20 }, { team: 3, pace: 3, wit: 0.75, start: 20 }], min: 10, max: 13, powers: ['salama', 'kilpi', 'tuuli'], towers: 2, neutral: [6, 13], start: 22, grace: 30, par: 210 },
-  { name: 'Koko huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 2.6, wit: 0.9, start: 24 }, { team: 3, pace: 2.6, wit: 0.9, start: 24 }, { team: 4, pace: 2.6, wit: 0.9, start: 24 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 24, grace: 30, par: 260 },
+  { name: 'Koko huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 3, wit: 0.8, start: 22 }, { team: 3, pace: 3, wit: 0.8, start: 22 }, { team: 4, pace: 3, wit: 0.8, start: 22 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 24, grace: 30, par: 260 },
 ];
 const POWERS: Record<Power, { name: string; pic: string; cool: number }> = {
   salama: { name: 'Salama', pic: 'salama', cool: 26 },
@@ -736,7 +736,7 @@ class Realm implements Run {
           const top = new THREE.Vector3(n.s.x, n.s.y + [0.13, 0.27, 0.31][n.lvl - 1] * n.size, n.s.z);
           const f = this.flights.find((q) => q.owner !== n.owner && q.t < 1 && q.t > 0.06 && q.arc.at(q.t, E0).distanceTo(top) < this.reach(n));
           if (f) {
-            n.cool = 0.75 - 0.11 * n.lvl;
+            n.cool = (0.75 - 0.11 * n.lvl) * (n.owner ? 1 : 1.9);
             const at = f.arc.at(f.t, new THREE.Vector3());
             this.zaps.push({ a: top, b: at, t: 0, c: n.owner ? team.color : '#ffe08a', w: 0.018 });
             st.fx.burst({ n: 5, at, spread: 0.6, fig: Fig.Star, color: '#ffe08a', size: 0.02, life: 0.35 });
