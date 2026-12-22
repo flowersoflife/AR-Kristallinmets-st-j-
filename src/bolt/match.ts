@@ -37,6 +37,7 @@ export interface Rival {
   heading: number | null;
   pose: { now: SharedPose; prev: SharedPose; t: number; dt: number } | null;
   look: number[] | null;
+  tags: number;
   seen: number;
 }
 
@@ -44,6 +45,8 @@ export interface Me {
   gps: { pos: LatLon; acc: number } | null;
   heading: number | null;
   pose: SharedPose | null;
+  /** Montako merkkiä kohdistukseen käytetään; koordinaatisto on yhteinen vain samalla määrällä. */
+  tags?: number;
 }
 
 export interface Incoming {
@@ -178,6 +181,7 @@ export class Match {
       dn: this.downs,
       ...(me.gps && { lat: me.gps.pos.lat, lon: me.gps.pos.lon, acc: Math.round(me.gps.acc) }),
       ...(me.heading !== null && { hd: Math.round(me.heading) }),
+      ...(me.tags && { mk: me.tags }),
       ...(r && { r: [r.id, r.from - this.now, r.to - this.now] }),
     });
   }
@@ -306,6 +310,7 @@ export class Match {
       heading: typeof m.hd === 'number' ? m.hd : null,
       pose: old?.pose ?? null,
       look: old?.look ?? null,
+      tags: num(m.mk),
       seen: this.now,
     });
     if (!old) {

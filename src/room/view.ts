@@ -89,6 +89,15 @@ export function requestTableXr(root: HTMLElement): Promise<XRSession> {
   } as XRSessionInit);
 }
 
+/** Istunto taikapallojen merkkikohdistukseen: tarkka paikannus, kamerakuva ja ankkuri merkin kohdalle. */
+export function requestMarkerXr(root: HTMLElement): Promise<XRSession> {
+  return navigator.xr!.requestSession('immersive-ar', {
+    requiredFeatures: ['dom-overlay'],
+    optionalFeatures: ['camera-access', 'anchors'],
+    domOverlay: { root },
+  } as XRSessionInit);
+}
+
 /** Hieman alle täyden tarkkuuden: kamerakuva pysyy terävänä, vain pelin kerros kevenee. */
 const XR_SCALE = 0.8;
 
@@ -221,6 +230,9 @@ export class XrView implements RoomView {
   /** Kiinnittää matriisin oikeaan maailmaan. Kun puhelin tarkentaa paikannustaan, matriisi seuraa mukana. */
   pin(m: THREE.Matrix4): void {
     this.pinWanted = m;
+    this.anchor?.delete();
+    this.anchor = null;
+    this.anchorAsked = false;
   }
   private followPin(frame: XRFrame, ref: XRReferenceSpace): void {
     const m = this.pinWanted;

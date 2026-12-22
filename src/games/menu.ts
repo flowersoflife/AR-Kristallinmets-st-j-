@@ -7,6 +7,7 @@ import { newGameCode } from '../duel/rules';
 import { TABLE_GAMES, type TableInfo } from '../table/info';
 
 const HANDS_KEY = 'huonepeliKasi';
+const TAGS_KEY = 'taikapallot.merkit';
 
 const h = (tag: string, cls = '', text = ''): HTMLElement => {
   const e = document.createElement(tag);
@@ -255,7 +256,7 @@ export class GameMenu {
   }
 
   /** Moninpelin aloitus: nimi, yhteinen koodi ja kutsulinkki. */
-  openBoltSheet(code = '', error = ''): void {
+  openBoltSheet(code = '', error = '', tags = Number(localStorage.getItem(TAGS_KEY) ?? 0)): void {
     const s = this.sheet;
     clearInterval(this.gpsTimer);
     s.style.setProperty('--accent', BOLT_INFO.accent);
@@ -273,12 +274,27 @@ export class GameMenu {
     const name = field('Nimesi', localStorage.getItem('duelName') ?? '', 16);
     const room = field('Pelikoodi, sama kaikilla', code || newGameCode(), 8);
     room.i.autocapitalize = 'characters';
+    const marks = h('label', 'g-field g-wide', 'Tarkennus tulostetuilla merkeillä');
+    const pick = h('select') as HTMLSelectElement;
+    for (const [v, t] of [['0', 'Ei merkkejä, pelkkä kamera'], ['1', 'Yksi merkki maassa'], ['2', 'Kaksi merkkiä 1–2 m välein (tarkin)']]) {
+      const o = h('option', '', t) as HTMLOptionElement;
+      o.value = v;
+      pick.append(o);
+    }
+    pick.value = String(tags === 1 || tags === 2 ? tags : 0);
+    const help = h('small', '');
+    const print = h('a', '', 'Tulostettavat merkit (PDF)') as HTMLAnchorElement;
+    print.href = 'merkit.pdf';
+    print.target = '_blank';
+    help.append('Kaikki valitsevat saman ja katsovat samoja merkkejä pelin alussa. ', print);
+    marks.append(pick, help);
+    pick.addEventListener('change', () => localStorage.setItem(TAGS_KEY, pick.value));
     const invite = h('button', 'secondary', 'Kutsu kaveri');
     const solo = h('button', 'secondary', 'Harjoittele');
     const play = h('button', '', 'Pelaa');
     const close = h('button', 'g-round g-close', '✕');
     const fields = h('div', 'g-fields');
-    fields.append(name.l, room.l);
+    fields.append(name.l, room.l, marks);
     const row = h('div', 'buttons');
     row.append(invite, solo, play);
     const note = h('p', 'g-note', 'Kamerakuva ei lähde puhelimesta. Nimi ja sijainti kulkevat julkisen viestipalvelimen kautta, ja koodin tietävä voi nähdä ne. Pelatkaa paikassa, jossa voi liikkua turvallisesti.');
@@ -294,7 +310,7 @@ export class GameMenu {
     };
     invite.addEventListener('click', async () => {
       if (!valid()) return;
-      const url = `${location.origin}${location.pathname}?pallot=${wanted()}`;
+      const url = `${location.origin}${location.pathname}?pallot=${wanted()}${pick.value === '0' ? '' : `&merkit=${pick.value}`}`;
       try {
         if (navigator.share) await navigator.share({ title: BOLT_INFO.title, text: 'Tule taikapallosille', url });
         else {
@@ -315,10 +331,10 @@ export class GameMenu {
       this.ctx.onBusy(true);
       let failed = '';
       try {
-        await (await import('../bolt')).playBolt(this.ctx, who, c);
+        await bolt!.playBolt(this.ctx, who, c, Number(pick.value) as 0 | 1 | 2);
       } catch (e) {
         console.error(e);
-        failed = `Peli ei käynnistynyt: ${(e as Error).message}`;
+        failed = `Peli ei käynnistynyt: ${(e as Error).message}.${pick.value === '0' ? '' : ' Voit pelata myös ilman merkkejä.'}`;
       } finally {
         this.ctx.onBusy(false);
         this.show();
@@ -329,8 +345,21 @@ export class GameMenu {
     play.addEventListener('click', () => valid() && void run(wanted()));
     s.replaceChildren(close, h('h2', '', BOLT_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), fields, row, note);
     if (!s.open) s.showModal();
-    // Tunnistus latautuu valmiiksi, kun kaverille lähetetään kutsua.
-    void import('../bolt').then((m) => m.loadFinder()).catch(() => {});
+    // Koodi ladataan etukäteen, koska AR pitää käynnistää heti napin painalluksesta. Samalla latautuu tunnistus.
+    let bolt: typeof import('../bolt') | null = null;
+    (solo as HTMLButtonElement).disabled = (play as HTMLButtonElement).disabled = true;
+    void import('../bolt').then(
+      async (m) => {
+        bolt = m;
+        (solo as HTMLButtonElement).disabled = (play as HTMLButtonElement).disabled = false;
+        m.loadFinder().catch(() => {});
+        if (!isSamsungBrowser() && (await m.xrSupported())) return;
+        pick.value = '0';
+        pick.disabled = true;
+        help.textContent = 'Merkit toimivat Androidin Chromessa. Tällä laitteella pelataan pelkällä kameralla.';
+      },
+      () => (note.textContent = 'Peli ei latautunut. Tarkista verkkoyhteys ja avaa sivu uudelleen.'),
+    );
   }
 
   private async launch(g: GameInfo, indoor: boolean): Promise<void> {

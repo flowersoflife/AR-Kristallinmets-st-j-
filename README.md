@@ -54,6 +54,8 @@ Kaksi tai useampi pelaaja ampuu toisiaan taikapalloilla. Osuma ratkeaa kamerakuv
 
 GPS ja kompassi vain kertovat, kuka kuvassa näkyvä ihminen on. Kolmen tai useamman pelissä **Kuka?** opettaa pelaajan vaatteiden värit kaikille.
 
+Merkkikohdistus on valinnainen (`&merkit=1` tai `2`, Androidin Chrome). Pelaajat katsovat alussa samoja maassa olevia merkkejä, jotka tulostetaan tiedostosta `public/merkit.pdf` (tekijä `tools/merkit.py`). WebXR seuraa sen jälkeen puhelimen liikettä, ja puhelimet lähettävät paikkansa merkin suhteen. Paikka kertoo, kuka kuvassa on, ja ratkaisee osuman silloin, kun kamera ei näe kohdetta. Nimilapussa näkyy, montako senttiä merkki ja kamera ovat eri mieltä. **Kohdista** korjaa ajelehtimisen kesken pelin. Koodi: `marker/tag.ts` (merkin kulmat kuvasta), `marker/solve.ts` (paikka ja suunta), `marker/align.ts` (näkymä).
+
 Tunnistus mitattiin 120 COCO-valokuvalla: 45 kuvapisteen korkuinen ihminen löytyi 84 %:ssa ja 60 pisteen 92 %:ssa kuvista, ja sivusuunnan virhe oli mediaanina noin 2 % ihmisen korkeudesta. 1080p-kameralla 60 pistettä vastaa laskennallisesti noin 40 metriä.
 
 ## Loitsukaksintaistelu (moninpeli)

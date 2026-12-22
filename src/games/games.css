@@ -163,4 +163,10 @@ dialog.g-sheet { width: min(100vw, 480px); max-width: none; margin: auto auto 0;
 .g-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
 .g-field { font-size: .86rem; color: #b9c4dd; }
 .g-field input { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.07); color: #fff; font-size: 1.05rem; }
-.g-field:last-child input { text-transform: uppercase; letter-spacing: .08em; }
+.g-field:nth-child(2) input { text-transform: uppercase; letter-spacing: .08em; }
+.g-align { position: absolute; right: 16px; top: calc(env(safe-area-inset-top) + 82px); width: auto; padding: 9px 14px; border-radius: 12px; font-size: .92rem; color: #fff; background: rgba(8,12,28,.66); border: 1px solid rgba(255,255,255,.28); }
+.g-hud.aligning > :not(.g-close, .g-msg) { display: none; }
+.g-fields .g-wide { grid-column: 1 / -1; }
+.g-field select { display: block; width: 100%; margin-top: 5px; padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.22); background: #1a2344; color: #fff; font-size: 1rem; }
+.g-field small { display: block; margin-top: 6px; line-height: 1.4; }
+.g-field a { color: var(--accent); }

@@ -28,6 +28,9 @@ export interface BoltContext {
   /** null = harjoittelu yksin. */
   code: string | null;
   frame: SharedFrame | null;
+  tags: number;
+  /** Kohdistaa merkkiin uudelleen kesken pelin; each kutsutaan joka ruudulla. */
+  realign?: (each: () => void) => Promise<void>;
 }
 
 interface Ball {
@@ -57,9 +60,6 @@ interface Figure {
 
 const FALLBACK_M = 12;
 const RANGE_M = 60;
-/** Pelaajan vartalo on puhelimen takana ja alapuolella. */
-export const BODY_BACK_M = 0.35;
-export const BODY_DOWN_M = 0.55;
 const FOV_KEY = 'taikapallot.kuvakulma';
 const HEX = (c: string): THREE.Vector3 => rgb(parseInt(c.slice(1), 16));
 const WHITE = new THREE.Vector3(1, 1, 1);
@@ -75,6 +75,7 @@ export class BoltGame implements MatchEvents {
   private readonly shieldBtn = button('g-side g-shield', 'Kilpi');
   private readonly startBtn = button('g-start', 'Aloita erä');
   private readonly nameBtn = button('g-side g-name', 'Kuka?');
+  private readonly alignBtn = button('g-align', 'Kohdista');
   private readonly names = document.createElement('div');
   private readonly ward = document.createElement('div');
   private t = 0;
@@ -102,9 +103,11 @@ export class BoltGame implements MatchEvents {
     this.names.className = 'g-names';
     this.names.hidden = this.nameBtn.hidden = this.startBtn.hidden = true;
     this.shieldBtn.hidden = !c.code;
-    hud.root.append(this.ward, this.shieldBtn, this.startBtn, this.nameBtn, this.names);
+    this.alignBtn.hidden = !c.realign;
+    this.alignBtn.addEventListener('click', () => void this.realign());
+    hud.root.append(this.ward, this.alignBtn, this.shieldBtn, this.startBtn, this.nameBtn, this.names);
     hud.action.hidden = false;
-    for (const b of [hud.action, this.shieldBtn, this.startBtn, this.nameBtn, this.names]) b.addEventListener('beforexrselect', (e) => e.preventDefault());
+    for (const b of [hud.action, this.shieldBtn, this.startBtn, this.nameBtn, this.names, this.alignBtn, hud.closeBtn, hud.soundBtn]) b.addEventListener('beforexrselect', (e) => e.preventDefault());
     hud.action.addEventListener('pointerdown', (e) => {
       hud.action.setPointerCapture(e.pointerId);
       this.charge = this.t;
@@ -122,6 +125,20 @@ export class BoltGame implements MatchEvents {
   /** Pelaa, kunnes pelaaja valitsee lopputuloksesta "Muut pelit". */
   play(): Promise<void> {
     return new Promise((res) => (this.done = res));
+  }
+
+  /** Puhelimen paikannus ajelehtii kävellessä: merkin katsominen uudelleen korjaa sen. */
+  private async realign(): Promise<void> {
+    const { hud } = this.c;
+    hud.root.classList.add('aligning');
+    try {
+      await this.c.realign!(() => this.match.tick(performance.now() / 1000, this.whereAmI()));
+      hud.toast('Kohdistettu uudelleen.', 1.5);
+    } catch (e) {
+      hud.toast(`Kohdistus ei onnistunut: ${(e as Error).message}`, 3);
+    } finally {
+      hud.root.classList.remove('aligning');
+    }
   }
 
   // --- Ruutusilmukka ---
@@ -154,6 +171,7 @@ export class BoltGame implements MatchEvents {
       gps: pos && acc !== null ? { pos, acc } : null,
       heading: this.compass ? this.c.orientation.cameraHeadingDeg() : null,
       pose: this.c.frame && !this.c.view.lost ? this.c.frame.mine(this.c.view.camera) : null,
+      tags: this.c.tags,
     };
   }
 
@@ -239,7 +257,7 @@ export class BoltGame implements MatchEvents {
 
   /** Vartalon keskikohta merkkikohdistuksen mukaan, jos molemmat ovat kohdistaneet. Viestin viive arvioidaan nopeudesta. */
   private bodyOf(r: Rival): THREE.Vector3 | null {
-    if (!this.c.frame || !r.pose || this.c.view.lost) return null;
+    if (!this.c.frame || !r.pose || r.tags !== this.c.tags || this.c.view.lost) return null;
     const { now, prev, t, dt } = r.pose;
     const age = performance.now() / 1000 - t;
     if (age > 1.5) return null;
@@ -576,6 +594,8 @@ export class BoltGame implements MatchEvents {
     else if (view.lost) hint = 'Paikannus hukassa. Osoita kameraa hetki maahan tai seinään.';
     else if (this.t - this.seenAt > 6 && !this.balls.length) hint = 'Osoita kameralla ihmistä. Parhaiten näkyy valoisassa, alle 40 metrin päästä.';
     else if (code && !m.rivals.size) hint = `Kaveri liittyy koodilla ${code}. Voit harjoitella sillä välin.`;
+    const odd = this.c.tags ? [...m.rivals.values()].find((x) => x.tags !== this.c.tags) : undefined;
+    if (!hint && odd && !r) hint = `${odd.name} ei käytä samaa merkkiasetusta, joten häneen osutaan vain kameralla.`;
     hud.hint(hint);
   }
 
