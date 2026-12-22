@@ -20,6 +20,7 @@ Huoneen seinät tunnistetaan ja muutetaan tiilimuuriksi, jonka reiät paljastava
 
 - `view.ts` – WebXR-näkymä (Androidin Chrome, `plane-detection`) ja varatila ilman WebXR:ää (kamera + asentoanturi, paikallaan seisten)
 - `scan.ts` – huoneen mittaus: automaattinen tunnistus tai kulmien merkintä käsin
+- `depth.ts` – seinät syvyyskuvasta (tasaiset seinät, joita tasojen tunnistus ei löydä)
 - `geom.ts` – tasoista seiniksi, seinistä huoneeksi, osumat (testattu)
 - `walls.ts` – murtuvat pinnat: ehjä tiili kirjoittaa syvyyden, joten toinen maailma näkyy vain rei'istä
 - `world.ts`, `game.ts` – taivasmaailma ja pelin kulku

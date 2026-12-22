@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CameraView } from '../ar/cameraView';
 import { clamp, shared } from '../games/fx';
 import type { OrientationTracker } from '../sensors/orientation';
+import { DepthWalls, sampleDepth } from './depth';
 import { type PlaneInfo, type WallSeg, describePlane } from './geom';
 
 /** Tunnistettu taso piirtämistä ja huoneen sovitusta varten, nykyisessä koordinaatistossa. */
@@ -24,6 +25,12 @@ export interface RoomView {
   /** Paikannus hukassa: kamerakuva näkyy, mutta puhelimen paikkaa ei tiedetä. */
   readonly lost: boolean;
   planes(): SeenPlane[];
+  /** Seinät kaikista lähteistä: tunnistetut tasot ja syvyyskuva. */
+  walls(): WallSeg[];
+  /** Syvyyskuvan näytteet, jos puhelin tuottaa niitä. */
+  readonly depth: DepthWalls | null;
+  /** Mittaus on valmis: lopetetaan raskas seinien etsintä. */
+  scanDone(): void;
   /** Lattian korkeus, jos se on jo löytynyt. */
   floorY(): number | null;
   /** Siirtää koordinaatiston niin, että annettu piste on uusi origo. */
@@ -61,7 +68,8 @@ export async function xrSupported(): Promise<boolean> {
 export function requestXr(root: HTMLElement): Promise<XRSession> {
   return navigator.xr!.requestSession('immersive-ar', {
     requiredFeatures: ['dom-overlay'],
-    optionalFeatures: ['plane-detection', 'hit-test'],
+    optionalFeatures: ['plane-detection', 'hit-test', 'depth-sensing'],
+    depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32', 'unsigned-short'] },
     domOverlay: { root },
   } as XRSessionInit);
 }
@@ -81,6 +89,11 @@ export class XrView implements RoomView {
   onClosed: (() => void) | null = null;
   /** Tukeeko selain tasojen tunnistusta tässä istunnossa. */
   planesSupported = false;
+  depth: DepthWalls | null = null;
+  private scanning = true;
+  private depthT = 0;
+  private wallsT = 0;
+  private depthSegs: WallSeg[] = [];
   private seen: SeenPlane[] = [];
   private floor: number | null = null;
   private hitSource: XRHitTestSource | null = null;
@@ -134,7 +147,10 @@ export class XrView implements RoomView {
       this.renderer.xr.updateCamera(this.camera);
       publishCamera(this.camera, this.renderer.xr.getCamera().cameras[0]?.viewport?.w || innerHeight);
     }
-    this.readPlanes(frame, ref);
+    if (this.scanning) {
+      this.readPlanes(frame, ref);
+      if (pose && !this.lost) this.readDepth(frame, pose, dt);
+    }
     this.onFrame?.(dt);
     if (!this.ended) this.renderer.render(this.scene, this.camera);
   }
@@ -161,8 +177,41 @@ export class XrView implements RoomView {
     }
   }
 
+  /** Syvyyskuvasta luetaan näyte kahdeksan kertaa sekunnissa; seinälinjat lasketaan harvemmin. */
+  private readDepth(frame: XRFrame, pose: XRViewerPose, dt: number): void {
+    this.depthT -= dt;
+    this.wallsT -= dt;
+    if (this.depthT > 0) return;
+    this.depthT = 0.12;
+    try {
+      const v = pose.views[0];
+      const info = frame.getDepthInformation?.(v);
+      if (!info) return;
+      this.depth ??= new DepthWalls();
+      this.depth.add(sampleDepth((x, y) => info.getDepthInMeters(x, y), v.projectionMatrix, v.transform.matrix));
+    } catch {
+      this.depthT = Infinity; // puhelin ei anna syvyyskuvaa tässä istunnossa
+      return;
+    }
+    if (this.wallsT > 0 || this.floor === null) return;
+    this.wallsT = 0.5;
+    this.depthSegs = this.depth.walls(this.floor);
+  }
+
   planes(): SeenPlane[] {
     return this.seen;
+  }
+  walls(): WallSeg[] {
+    return [...wallsOf(this.seen), ...this.depthSegs];
+  }
+  scanDone(): void {
+    this.scanning = false;
+    this.seen = [];
+    try {
+      this.session.pauseDepthSensing?.();
+    } catch {
+      /* syvyyskuvaa ei ollut käytössä */
+    }
   }
   floorY(): number | null {
     return this.floor;
@@ -193,6 +242,7 @@ const EYE_M = 1.5;
 export class GyroView implements RoomView {
   readonly kind = 'gyro';
   readonly lost = false;
+  readonly depth = null;
   onSelect: (() => void) | null = null;
   onFrame: ((dt: number) => void) | null = null;
   onClosed: (() => void) | null = null;
@@ -252,6 +302,10 @@ export class GyroView implements RoomView {
   planes(): SeenPlane[] {
     return [];
   }
+  walls(): WallSeg[] {
+    return [];
+  }
+  scanDone(): void {}
   floorY(): number {
     return EYE_M - this.eye.y;
   }
@@ -292,5 +346,5 @@ export class GyroView implements RoomView {
   }
 }
 
-export const wallsOf = (planes: SeenPlane[]): WallSeg[] =>
+const wallsOf = (planes: SeenPlane[]): WallSeg[] =>
   planes.flatMap((p) => (p.info.kind === 'wall' && p.info.wall.area > 0.15 ? [p.info.wall] : []));

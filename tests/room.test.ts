@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type WallSeg, cleanCorners, describePlane, fitBox, hitRoom, signedArea, snapToWalls } from '../src/room/geom';
+import { DepthWalls, sampleDepth } from '../src/room/depth';
 
 const seg = (ax: number, az: number, bx: number, bz: number, h = 2): WallSeg => ({
   a: { x: ax, z: az },
@@ -87,5 +88,56 @@ describe('kulmat ja osumat', () => {
       expect(wall.wall.a.z).toBeCloseTo(-3);
       expect(Math.abs(wall.wall.a.x - wall.wall.b.x)).toBeCloseTo(2);
     }
+  });
+});
+
+describe('seinät syvyyskuvasta', () => {
+  // Kamera huoneen 6 × 5 m keskellä 1,5 m korkeudella; sohva pohjoisseinän edessä alle 0,9 m.
+  const room = [{ x: -3, z: -2.5 }, { x: 3, z: -2.5 }, { x: 3, z: 2.5 }, { x: -3, z: 2.5 }];
+  const P = [2.2, 0, 0, 0, 0, 1.1, 0, 0, 0, 0, -1, -1, 0, 0, -0.1, 0];
+  let seed = 1;
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const look = (walls: DepthWalls, yaw: number, amount: number) => {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const cam = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0.4, 1.5, 0.3, 1];
+    walls.add(
+      sampleDepth(
+        (u, v) => {
+          const x = (u * 2 - 1) / P[0];
+          const y = (1 - 2 * v) / P[5];
+          const dir = { x: c * x - s, y, z: -s * x - c };
+          const h = hitRoom(room, 2.8, { x: 0.4, y: 1.5, z: 0.3 }, dir)!;
+          const sofa = dir.z < 0 ? (-1.6 - 0.3) / dir.z : Infinity;
+          const d = sofa < h.dist && 1.5 + dir.y * sofa < 0.85 ? sofa : h.dist;
+          return d * (1 + noise() * amount);
+        },
+        P,
+        cam,
+      ),
+    );
+  };
+  it('löytää tasaiset seinät sohvan takaa ja koko huoneen', () => {
+    const w = new DepthWalls();
+    for (let i = 0; i < 80; i++) look(w, (i / 80) * Math.PI * 2, 0.01);
+    const f = fitBox(w.walls(0), { x: 0.4, z: 0.3 })!;
+    expect(f.known).toEqual([true, true, true, true]);
+    const s = spans(f.corners);
+    [-3, 3, -2.5, 2.5].forEach((v, i) => expect(Math.abs(s[i] - v)).toBeLessThan(0.12));
+  });
+  it('muistaa ensimmäiset seinät pitkänkin mittauksen jälkeen', () => {
+    const w = new DepthWalls();
+    for (let i = 0; i < 80; i++) look(w, (i / 80) * Math.PI * 2, 0.03);
+    for (let i = 0; i < 300; i++) look(w, (i % 5) * 0.05, 0.03);
+    const f = fitBox(w.walls(0), { x: 0.4, z: 0.3 })!;
+    expect(f.known).toEqual([true, true, true, true]);
+    const s = spans(f.corners);
+    [-3, 3, -2.5, 2.5].forEach((v, i) => expect(Math.abs(s[i] - v)).toBeLessThan(0.15));
+  });
+  it('yhden seinän katselu ei vielä tee huonetta', () => {
+    const w = new DepthWalls();
+    for (let i = 0; i < 20; i++) look(w, 0, 0.01);
+    expect(w.walls(0).length).toBe(1);
+    expect(fitBox(w.walls(0), { x: 0.4, z: 0.3 })).toBeNull();
   });
 });
