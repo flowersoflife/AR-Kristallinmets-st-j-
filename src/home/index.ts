@@ -11,11 +11,15 @@ import { XrDriver, requestHomeXr } from './engine/xr';
 import { GAMES } from './games';
 import { HubScene, wavePaint } from './hub';
 import { Shell } from './kit';
+import { playRaid as raid } from './raid/attack';
+import { RaidHost } from './raid/host';
+import { myCode } from './raid/secret';
 import { homeFromBoxes } from './scan/build';
 import { Home } from './scan/home';
 import { MODELS, type ModelName } from './scan/rooms';
 
 export { xrSupported } from '../room/view';
+export { CODE_LENGTH, cleanCode, inviteUrl, myCode } from './raid/secret';
 
 let toys: Promise<ToyData> | null = null;
 /** Lataa mallit etukäteen, jotta AR voi alkaa heti painalluksesta. */
@@ -28,6 +32,9 @@ export function preloadHome(): Promise<ToyData> {
 }
 
 const ROOM_KEY = 'koti-huone';
+
+/** Hyökkäys kaverin taloon koodilla. Kutsuttava napin painalluksesta. */
+export const playRaid = (code: string): Promise<void> => raid(code, preloadHome());
 
 /**
  * Sisäpelit alusta loppuun: kalibrointi, valikko ja pelit samassa istunnossa. Kutsuttava suoraan napin
@@ -162,15 +169,40 @@ export async function playHome(mode: 'xr' | 'free', start?: string): Promise<voi
         scene.dispose();
         continue;
       }
-      scene.dispose();
-      for (;;) {
-        const r = await shell.play(g, pick.level, pick.duo, home);
-        if (r === null) return;
-        if (r === 'next') pick = { ...pick, level: pick.level + 1 };
-        else if (r === 'menu') {
-          start = g.id;
-          break;
+      let host: RaidHost | undefined;
+      try {
+        for (;;) {
+          if (pick.net) {
+            if (!host) {
+              host = new RaidHost(myCode());
+              if (manual) Object.assign(window, { kotiHost: host });
+              void host.open(home.data).catch(() => {});
+            }
+            const ok: 'go' | 'back' | 'new' | null = await shell.lobby(g, host);
+            if (ok === null) return;
+            if (ok === 'new') {
+              host.close();
+              host = undefined;
+              myCode(true);
+              continue;
+            }
+            if (ok === 'back') {
+              start = g.id;
+              break;
+            }
+          }
+          scene.dispose();
+          const r = await shell.play(g, pick.level, pick.duo, home, host);
+          if (r === null) return;
+          if (r === 'next') pick = { ...pick, level: pick.level + 1 };
+          else if (r === 'menu') {
+            start = g.id;
+            break;
+          }
         }
+      } finally {
+        host?.close();
+        scene.dispose();
       }
     }
   } finally {

@@ -33,6 +33,7 @@ const SVG: Record<string, string> = {
   flake: '<path d="M12 2v20M3.4 7l17.200 10M20.600 7L3.400 17M12 6l-2.500-2.500M12 6l2.500-2.500M12 18l-2.500 2.500M12 18l2.500 2.500" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
   flower: '<g fill="currentColor"><circle cx="12" cy="6.500" r="3.600"/><circle cx="17.300" cy="10.400" r="3.600"/><circle cx="15.300" cy="16.600" r="3.600"/><circle cx="8.700" cy="16.600" r="3.600"/><circle cx="6.700" cy="10.400" r="3.600"/></g><circle cx="12" cy="12" r="2.700" fill="#ffd75e"/>',
   target: '<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2.600" fill="none"/><circle cx="12" cy="12" r="2.600" fill="currentColor"/>',
+  link: '<path d="M10 14a4.200 4.200 0 006 0l3-3a4.200 4.200 0 00-6-6l-1.200 1.200M14 10a4.200 4.200 0 00-6 0l-3 3a4.200 4.200 0 006 6l1.200-1.200" stroke="currentColor" stroke-width="2.800" fill="none" stroke-linecap="round"/>',
   help: '<path d="M8.500 9a3.600 3.600 0 117 .9c-.6 1.700-3.400 2-3.400 4.300" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="12" cy="18.600" r="1.900" fill="currentColor"/>',
   room: '<path d="M4 20V9l8-5.500L20 9v11z" stroke="currentColor" stroke-width="2.600" fill="none" stroke-linejoin="round"/><path d="M10 20v-6h4v6" fill="currentColor"/>',
 };

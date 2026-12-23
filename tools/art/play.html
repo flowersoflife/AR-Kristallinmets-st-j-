@@ -3,9 +3,10 @@
 <title>Sisäpelien koepelaus</title>
 <script type="module">
 // Kehitystyökalu: avaa sisäpelin suoraan mallihuoneessa. ?huone=living&peli=liesi&manual
-// ?odota jättää käynnistyksen testille (esimerkiksi AR-jäljitelmälle).
+// ?odota jättää käynnistyksen testille (esimerkiksi AR-jäljitelmälle). ?hyokkaa=KOODI&valittaja=tama = kaverin puoli toisessa välilehdessä.
 import '/src/style.css'; // sivun yleiset tyylit mukana, jotta näkymä vastaa julkaistua
-import { playHome } from '/src/home/index.ts';
+import { playHome, playRaid } from '/src/home/index.ts';
 const q = new URLSearchParams(location.search);
-if (!q.has('odota')) await playHome('free', q.get('peli') ?? undefined);
+if (q.has('hyokkaa')) await playRaid(q.get('hyokkaa'));
+else if (!q.has('odota')) await playHome('free', q.get('peli') ?? undefined);
 </script>

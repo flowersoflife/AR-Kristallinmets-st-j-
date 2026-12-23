@@ -6,14 +6,17 @@ import type { Toys } from './toys';
 /** Talvinen maisema seinien takana: revontulet, tähdet, metsänraja ja hanki. Näkyy vain reikien läpi. */
 export class Outside {
   readonly group = new THREE.Group();
-  private readonly u = { uT: { value: 0 }, uStorm: { value: 0 } };
+  private readonly u = { uT: { value: 0 }, uStorm: { value: 0 }, uDim: { value: 1 } };
   private readonly ids: number[] = [];
   private readonly mats: THREE.Material[] = [];
 
   constructor(
     home: Home,
     private readonly toys: Toys,
+    /** Hangen kirkkaus: ulkoa katsottuna yö on tummempi kuin reiästä kurkistettaessa. */
+    dim = 1,
   ) {
+    this.u.uDim.value = dim;
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(24, 24, 14),
       new THREE.ShaderMaterial({
@@ -66,12 +69,13 @@ void main(){
         toneMapped: false,
         uniforms: this.u,
         vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: /* glsl */ `varying vec3 vP; uniform float uT;
+        fragmentShader: /* glsl */ `varying vec3 vP; uniform float uT; uniform float uDim;
 ${GLSL_NOISE}
 void main(){
   float r = length(vP.xz);
   float n = fbm3(vec3(vP.xz * 1.1, 3.0)); float n2 = fbm3(vec3(vP.xz * 1.1 + 0.12, 3.0));
   vec3 c = mix(vec3(0.40, 0.52, 0.80), vec3(0.80, 0.88, 1.0), smoothstep(0.2, 0.75, n + (n - n2) * 4.0));
+  c *= uDim;
   // Ikkunoista lankeaa lämmin valo hangelle talon lähellä.
   c = mix(c, vec3(1.0, 0.80, 0.55), 0.35 * exp(-max(0.0, r - ${(Math.hypot(w, d) / 2).toFixed(2)} + 0.8) * 1.6));
   c *= 0.62 + 0.38 * smoothstep(12.0, 3.0, r);

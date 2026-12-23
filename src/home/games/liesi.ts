@@ -8,11 +8,11 @@ import { Puppet, Rig } from '../engine/puppet';
 import { MOODS, type Touch } from '../engine/stage';
 import { Look } from '../engine/toys';
 import { h, icon } from '../engine/ui';
+import type { Toys } from '../engine/toys';
 import type { Ctx, GameDef, Outcome, Run } from '../kit';
+import type { RaidGame, RaidHost } from '../raid/host';
+import { DOOR_STATES, KIND_LIST, type Kind, MOB_LIST, type Mob, RAID, type Snap } from '../raid/rules';
 import type { Platform } from '../scan/home';
-
-type Mob = 'hiisi' | 'halla' | 'kiipija' | 'peikko';
-type Kind = 'jousi' | 'tykki' | 'kello' | 'muurari';
 
 interface MobInfo {
   hp: number;
@@ -22,18 +22,35 @@ interface MobInfo {
   pay: number;
   tint: string;
 }
-const MOBS: Record<Mob, MobInfo> = {
+export const MOBS: Record<Mob, MobInfo> = {
   hiisi: { hp: 3, speed: 0.17, dmg: 1, size: 0.17, pay: 8, tint: '#7fa24a' },
   halla: { hp: 2, speed: 0.31, dmg: 1, size: 0.17, pay: 8, tint: '#bfe6ff' },
   kiipija: { hp: 4, speed: 0.2, dmg: 1, size: 0.17, pay: 11, tint: '#a06ad0' },
   peikko: { hp: 13, speed: 0.105, dmg: 2, size: 0.2, pay: 28, tint: '#6f8f9f' },
 };
-const TOWERS: Record<Kind, { name: string; pic: string; cost: number; r: number; tint: string }> = {
+export const TOWERS: Record<Kind, { name: string; pic: string; cost: number; r: number; tint: string }> = {
   jousi: { name: 'Jousi', pic: 'jousi', cost: 50, r: 0.07, tint: '#d8372b' },
   tykki: { name: 'Lumitykki', pic: 'tykki', cost: 90, r: 0.09, tint: '#2f7fd6' },
   kello: { name: 'Kello', pic: 'kello', cost: 70, r: 0.08, tint: '#ffc23d' },
   muurari: { name: 'Muurari', pic: 'muurari', cost: 60, r: 0.07, tint: '#b8683a' },
 };
+/** Vihollisen hahmo varusteineen. */
+export function mobBody(toys: Toys, k: Mob, size = MOBS[k].size): Puppet {
+  const p = new Puppet(toys, k, MOBS[k].tint, size);
+  if (k === 'hiisi') p.hold('club', 'R', 0.9, new THREE.Euler(1.35, 0, 0), new THREE.Vector3(), 0xffffff);
+  if (k === 'peikko') p.hold('shield', 'L', 0.95, new THREE.Euler(0, 0, 0), new THREE.Vector3(-0.12, 0.2, 0.22), '#8a5a34');
+  return p;
+}
+/** Puolustajan hahmo tai laite. */
+export function towerBody(toys: Toys, k: Kind): Rig {
+  if (k === 'jousi' || k === 'muurari') {
+    const p = new Puppet(toys, 'tonttu', TOWERS[k].tint, 0.15);
+    if (k === 'jousi') p.hold('bow', 'L', 0.95, new THREE.Euler(0.4, 0, 0), new THREE.Vector3(0, 0.02, 0.05), 0xffffff);
+    else p.hold('trowel', 'R', 1, new THREE.Euler(1.2, 0, 0), new THREE.Vector3(), 0xffffff);
+    return p;
+  }
+  return new Rig(toys, k === 'tykki' ? 'tykki' : 'kello', TOWERS[k].tint, k === 'tykki' ? 0.24 : 0.21);
+}
 const MAX_LVL = 3;
 /** Kantama kasvaa korkeuden mukana: ylähyllyltä näkee koko huoneen. */
 const rangeOf = (k: Kind, y: number, lvl: number): number => {
@@ -68,6 +85,8 @@ const NIGHTS: Night[] = [
   { name: 'Jättiläinen', goal: 'Joku iso kurkistaa seinän läpi. Osu silmään!', coins: 190, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.2, waves: [{ doors: 1, mobs: [['hiisi', 8], ['halla', 4]], gap: 1.4 }, { doors: 1, mobs: [['hiisi', 6]], gap: 3.2, boss: true }] },
   { name: 'Loputon yö', goal: 'Kuinka monta aaltoa kestät?', coins: 160, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1, waves: [] },
 ];
+/** Kaverin hyökkäys: aallot päättää toinen ihminen. */
+const RAID_NIGHT: Night = { name: 'Kaveri hyökkää!', goal: 'Rakenna puolustus ennen kuin koputus alkaa', coins: 150, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.1, waves: [] };
 /** Loputtoman yön aallot kovenevat laskukaavalla. */
 const endless = (n: number): Wave => {
   const mobs: [Mob, number][] = [['hiisi', 4 + Math.floor(n * 1.3)]];
@@ -106,6 +125,7 @@ interface Door {
 }
 type FoeState = 'wait' | 'enter' | 'fall' | 'walk' | 'hit' | 'rope' | 'top' | 'die';
 interface Foe {
+  id: number;
   kind: Mob;
   p: Puppet;
   hp: number;
@@ -176,7 +196,7 @@ const q4 = new THREE.Quaternion();
 const up = new THREE.Vector3(0, 1, 0);
 const fwd = new THREE.Vector3(0, 0, 1);
 
-class Siege implements Run {
+class Siege implements Run, RaidGame {
   private readonly night: Night;
   private readonly works: WallWorks;
   private readonly outside: Outside;
@@ -217,15 +237,20 @@ class Siege implements Run {
   /** Vauhdin tasaus: lyhyiden reittien huoneessa viholliset kulkevat hitaammin. */
   private pace = 1;
   private readonly isEndless: boolean;
+  /** Kaverin puhelin, joka ohjaa hyökkääjiä. */
+  private readonly raid: RaidHost | null;
+  private readonly shotLog: number[][] = [];
+  private income = 0;
 
   constructor(
     private readonly c: Ctx,
     level: number,
   ) {
     const { st, home, ui } = c;
-    const night = NIGHTS[level];
+    this.raid = c.raid ?? null;
+    const night = this.raid ? RAID_NIGHT : NIGHTS[level];
     this.night = { ...night, hard: night.hard * (1 - c.ease * 0.7), coins: Math.round((night.coins * (1 + c.ease * 0.6)) / 5) * 5 };
-    this.isEndless = !this.night.waves.length;
+    this.isEndless = !this.raid && !this.night.waves.length;
     this.rnd = seeded(level * 977 + Math.round(home.floor.area * 100));
     this.coins = this.night.coins;
     st.setHome(home, wallPaint);
@@ -239,6 +264,8 @@ class Siege implements Run {
     this.hearth.pos.set(this.at.x, 0, this.at.z);
     this.hearth.yaw = Math.atan2(st.eye.x - this.at.x, st.eye.z - this.at.z);
     this.entries = this.findEntries();
+    const longest = Math.max(0, ...this.entries.map((e) => e.len));
+    this.spots = this.entries.filter((e) => e.len >= Math.min(1.5, longest * 0.55));
     const far = this.entries.map((e) => e.len).sort((a, b) => b - a).slice(0, Math.max(3, Math.ceil(this.entries.length / 2)));
     const mean = far.reduce((a, b) => a + b, 0) / Math.max(1, far.length);
     this.pace = Math.max(0.68, Math.min(1.12, mean / 2.5));
@@ -246,10 +273,13 @@ class Siege implements Run {
     ui.onTool = (id) => this.pickTool(id as Kind);
     this.startBtn = ui.button('hk-btn.accent', icon('bolt'), 'Aloita yö');
     this.startBtn.addEventListener('click', () => this.nextWave());
-    ui.extra.replaceChildren(this.startBtn);
+    if (!this.raid) ui.extra.replaceChildren(this.startBtn);
     st.handler = { down: (t) => this.down(t), move: (t) => (this.finger = { x: t.x, y: t.y }), up: (t) => this.lift(t), tap: (t) => this.tap(t) };
     ui.title(this.night.name, this.night.goal);
-    if (level === 0) this.teach();
+    if (this.raid) {
+      this.phase = 'fight';
+      this.raid.begin(this);
+    } else if (level === 0) this.teach();
     this.status();
   }
 
@@ -359,7 +389,7 @@ class Siege implements Run {
     }
     this.dropTool();
     this.tool = k;
-    this.ghost = { rig: this.model(k), ok: false, at: null, seen: '' };
+    this.ghost = { rig: towerBody(this.c.st.toys, k), ok: false, at: null, seen: '' };
     this.finger = null;
     this.status();
   }
@@ -369,16 +399,6 @@ class Siege implements Run {
     this.ghost = null;
     this.mask.show(0);
     this.status();
-  }
-  private model(k: Kind): Rig {
-    const { toys } = this.c.st;
-    if (k === 'jousi' || k === 'muurari') {
-      const p = new Puppet(toys, 'tonttu', TOWERS[k].tint, 0.15);
-      if (k === 'jousi') p.hold('bow', 'L', 0.95, new THREE.Euler(0.4, 0, 0), new THREE.Vector3(0, 0.02, 0.05), 0xffffff);
-      else p.hold('trowel', 'R', 1, new THREE.Euler(1.2, 0, 0), new THREE.Vector3(), 0xffffff);
-      return p;
-    }
-    return new Rig(toys, k === 'tykki' ? 'tykki' : 'kello', TOWERS[k].tint, k === 'tykki' ? 0.24 : 0.21);
   }
   private down(t: Touch): boolean {
     if (!this.tool) return false;
@@ -512,7 +532,7 @@ class Siege implements Run {
   }
   addTower(k: Kind, at: P3, pl: Platform): Tower {
     const { st } = this.c;
-    const rig = this.model(k);
+    const rig = towerBody(this.c.st.toys, k);
     const stand = new Rig(st.toys, 'lava', '#ffffff', k === 'jousi' || k === 'muurari' ? 0.27 : 0.34);
     stand.pos.set(at.x, at.y - 0.028, at.z);
     stand.squash.y = 0.6;
@@ -539,7 +559,7 @@ class Siege implements Run {
     ui.chip('hp', 'heart', Math.ceil(this.hp), { color: '#ff5a4a', bar: this.hp / this.maxHp, hot: this.hp <= 5 });
     ui.chip('coins', 'spark', this.coins, { color: '#ffd75e' });
     const n = this.night.waves.length;
-    ui.chip('wave', 'flag', this.isEndless ? `${Math.max(1, this.wave + 1)}` : `${Math.max(1, this.wave + 1)}/${n}`, { color: '#8fd0ff' });
+    if (!this.raid) ui.chip('wave', 'flag', this.isEndless ? `${Math.max(1, this.wave + 1)}` : `${Math.max(1, this.wave + 1)}/${n}`, { color: '#8fd0ff' });
     for (const k of this.night.tools) ui.tool(k, { on: this.tool === k, can: this.coins >= TOWERS[k].cost });
   }
 
@@ -649,6 +669,11 @@ class Siege implements Run {
           }
         }
       } else if (d.queue.length) {
+        if (this.raid) {
+          // Kaveri päättää itse, avaako hän reiän uudestaan.
+          d.queue.length = 0;
+          continue;
+        }
         // Muurattu reikä pitää murtaa uudestaan.
         d.state = 'knock';
         d.t = 0;
@@ -685,16 +710,14 @@ class Siege implements Run {
     const { st, home } = this.c;
     const info = MOBS[k];
     const grow = this.isEndless ? 1 + this.wave * 0.09 : this.night.hard;
-    const p = new Puppet(st.toys, k, info.tint, info.size * (0.94 + this.rnd() * 0.12));
-    if (k === 'hiisi') p.hold('club', 'R', 0.9, new THREE.Euler(1.35, 0, 0), new THREE.Vector3(), 0xffffff);
-    if (k === 'peikko') p.hold('shield', 'L', 0.95, new THREE.Euler(0, 0, 0), new THREE.Vector3(-0.12, 0.2, 0.22), '#8a5a34');
+    const p = mobBody(st.toys, k, info.size * (0.94 + this.rnd() * 0.12));
     const s = (this.rnd() - 0.5) * 0.22;
     const from = home.wallPoint(d.e.wall, d.e.u + s * 1.6, 0, -0.75 - this.rnd() * 0.3);
     const n = home.wallNormal(d.e.wall);
     p.put({ ...from, y: 0 }, Math.atan2(n.x, n.z));
     p.mode = 'walk';
     const hp = Math.round(info.hp * grow);
-    const f: Foe = { kind: k, p, hp, max: hp, state: 'enter', t: 0, path: d.e.path, i: 0, off: { x: (this.rnd() - 0.5) * 0.14, z: (this.rnd() - 0.5) * 0.14 }, slow: 0, stun: 0, cool: 0.4, door: d, from: new THREE.Vector3(from.x, 0, from.z), prey: null, rope: null, bar: 0 };
+    const f: Foe = { id: ++this.ids, kind: k, p, hp, max: hp, state: 'enter', t: 0, path: d.e.path, i: 0, off: { x: (this.rnd() - 0.5) * 0.14, z: (this.rnd() - 0.5) * 0.14 }, slow: 0, stun: 0, cool: 0.4, door: d, from: new THREE.Vector3(from.x, 0, from.z), prey: null, rope: null, bar: 0 };
     this.foes.push(f);
     if (k === 'peikko') this.c.snd.sfx('roar', 0.7);
     else if (this.rnd() < 0.35) this.c.snd.sfx('laugh', 0.6);
@@ -1014,6 +1037,7 @@ class Siege implements Run {
     const t = Math.max(0.12, from.distanceTo(to) / 6.5);
     this.shots++;
     this.balls.push({ id: st.toys.add('lumipallo'), p: from, v: lob(from, to, t, G), kind: 'me', dmg: 1, t: 0, foe: f });
+    this.logShot(0, from, to, t);
     snd.sfx('throw', 0.8, 0.95 + Math.random() * 0.1);
   }
   private eyeHit(o: THREE.Vector3, d: THREE.Vector3): boolean {
@@ -1228,6 +1252,7 @@ class Siege implements Run {
                   if (f.state === 'die') return;
                   const v = new THREE.Vector3(f.p.pos.x - from.x, f.p.pos.y + f.p.height * 0.5 - from.y, f.p.pos.z - from.z).normalize().multiplyScalar(3.6 - n * 0.4);
                   this.balls.push({ id: st.toys.add('arrow'), p: from, v, kind: 'nuoli', dmg: w.lvl >= 2 ? 1.4 : 1, t: 0, foe: f });
+                  if (!n) this.logShot(1, from, { x: f.p.pos.x, y: f.p.pos.y + f.p.height * 0.5, z: f.p.pos.z }, from.distanceTo(f.p.pos) / 3.6);
                 }
                 snd.sfx('bow', 0.55);
               });
@@ -1239,6 +1264,7 @@ class Siege implements Run {
               const lead = MOBS[f.kind].speed * this.pace * (f.slow > 0 ? 0.45 : 1) * (f.state === 'walk' ? time : 0);
               const to = { x: f.p.pos.x + Math.sin(f.p.face) * lead, y: f.p.pos.y + 0.05, z: f.p.pos.z + Math.cos(f.p.face) * lead };
               this.balls.push({ id: st.toys.add('lumipallo'), p: from, v: lob(from, to, time, G), kind: 'tykki', dmg: 1.6 + 0.8 * (w.lvl - 1), t: 0, foe: null });
+              this.logShot(2, from, to, time);
               snd.sfx('cannon', 0.55);
               st.fx.burst({ n: 7, at: from, dir: { x: Math.sin(y), y: 0.4, z: Math.cos(y) }, speed: 0.7, spread: 0.25, fig: Fig.Puff, color: '#f4f8ff', size: 0.03, grow: 2.4, life: 0.6, solid: 0.7, drag: 3 });
               w.rig!.pitch = -0.16;
@@ -1482,6 +1508,15 @@ class Siege implements Run {
     const k = this.hp / this.maxHp;
     const waves = this.wave + (won ? 1 : 0);
     const rows: [string, string][] = [['Torjuttuja', String(this.kills)], ['Lieden hehku', `${Math.round(k * 100)} %`]];
+    if (this.raid) {
+      this.raid.finish(won);
+      const left = Math.max(0, Math.min(RAID.time, this.raid.clock));
+      return this.c.end(
+        won
+          ? { won, stars: k >= 0.9 ? 3 : k >= 0.5 ? 2 : 1, title: this.fled ? 'Kaveri luovutti!' : 'Koti kesti!', text: this.fled ? 'Hyökkääjän yhteys katkesi, joten voitto on sinun.' : 'Aamu koitti ennen kuin kaverisi ehti sammuttaa lieden.', rows }
+          : { won, stars: 0, title: 'Kaverisi sammutti lieden', text: 'Hän näkee, missä seisot ja mihin katsot. Vaihda paikkaa ja pidä puolustajia joka puolella huonetta.', rows: [['Kestit', `${Math.floor((RAID.time - left) / 60)}:${String(Math.floor((RAID.time - left) % 60)).padStart(2, '0')}`], ...rows], hero: 'hiisi' },
+      );
+    }
     const o: Outcome = this.isEndless
       ? { won: true, stars: this.wave >= 12 ? 3 : this.wave >= 8 ? 2 : this.wave >= 4 ? 1 : 0, title: `${this.wave} aaltoa!`, text: this.wave >= 8 ? 'Koti kesti pidempään kuin moni linna.' : 'Yö oli tällä kertaa pidempi. Nosta puolustajat korkealle ja muuraa reiät.', rows: [['Aaltoja', String(this.wave)], ...rows], score: this.wave }
       : won
@@ -1611,6 +1646,7 @@ class Siege implements Run {
   }
   private flow(dt: number): void {
     const { ui, snd } = this.c;
+    if (this.raid) return this.duel(dt, this.raid);
     if (this.phase === 'fight') {
       const busy = this.foes.length || this.boss || this.doors.some((d) => d.queue.length || d.state === 'knock');
       if (!busy) {
@@ -1636,6 +1672,124 @@ class Siege implements Run {
     }
   }
   private go: HTMLButtonElement | null = null;
+
+  // ---- Kaverin hyökkäys ----
+  private duel(dt: number, r: RaidHost): void {
+    const { ui, snd } = this.c;
+    r.update(dt);
+    if (this.phase === 'over') return;
+    const left = Math.max(0, r.clock);
+    const prep = left - RAID.time;
+    ui.chip('clock', 'clock', prep > 0 ? `Alkaa ${Math.ceil(prep)}` : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, { color: '#8fd0ff', hot: prep <= 0 && left < 20 });
+    if (prep <= 0 && prep + dt > 0) {
+      ui.title('Hyökkäys alkaa!', 'Kuuntele, mistä koputetaan', 'bad');
+      snd.sfx('warn');
+    }
+    if (left < 30 && left + dt >= 30) {
+      ui.title('Puoli minuuttia aamuun', 'Pidä liesi palamassa');
+      snd.sfx('warn', 0.7);
+    }
+    snd.heat = prep > 0 ? 0.35 : Math.min(1, 0.45 + this.foes.length * 0.03 + (left < 60 ? 0.2 : 0));
+    // Kipinöitä tulee hieman koko ajan, ettei hiljainen hyökkääjä voita odottamalla.
+    this.income += dt;
+    if (this.income > 5) {
+      this.income -= 5;
+      this.coins += 6;
+      this.status();
+    }
+    if (left <= 0) this.win();
+  }
+  /** Kaverin valittavat murtokohdat: aivan lieden vieressä olevat jäävät pois, jotta puolustaja ehtii väliin. */
+  readonly spots: Entry[];
+  get hearthAt(): [number, number, number] {
+    return [this.at.x, this.at.z, this.hearth.yaw];
+  }
+  get busyDoors(): number {
+    return this.doors.filter((d) => d.state !== 'shut').length;
+  }
+  raidHole(i: number, power: number): number {
+    const e = this.spots[i];
+    if (!e || this.phase !== 'fight') return 0;
+    const old = this.doors.find((d) => d.e.wall === e.wall && Math.abs(d.e.u - e.u) < 0.6);
+    if (old) {
+      // Muurattu reikä aukeaa uudestaan halvemmalla.
+      if (old.state !== 'shut' || power < RAID.reopen) return 0;
+      old.state = 'knock';
+      old.t = 0;
+      old.span = RAID.knock * 0.7;
+      old.held = 0;
+      return RAID.reopen;
+    }
+    if (power < RAID.hole) return 0;
+    const d = this.knock(e, RAID.knock);
+    d.gap = 0.6;
+    return RAID.hole;
+  }
+  raidSend(k: Mob, n: number, i: number): boolean {
+    const d = this.doors[i];
+    if (!d || d.state === 'shut' || this.phase !== 'fight') return false;
+    for (let q = 0; q < n; q++) d.queue.push(k);
+    d.gap = k === 'peikko' ? 1 : 0.6;
+    return true;
+  }
+  raidGiant(i: number): boolean {
+    const e = this.spots[i];
+    if (!e || this.boss || this.phase !== 'fight') return false;
+    const old = this.doors.find((d) => d.e.wall === e.wall && Math.abs(d.e.u - e.u) < 0.75);
+    const d = old ?? this.knock(e, 9);
+    if (old && old.state !== 'knock') {
+      old.state = 'knock';
+      old.t = 0;
+    }
+    this.summon(d);
+    d.span = 9;
+    this.c.ui.title('Jättiläinen!', 'Kaverisi herätti sen. Osu silmään!', 'bad');
+    this.c.snd.sfx('roar', 0.8);
+    return true;
+  }
+  raidLaugh(i: number): void {
+    const { ui, snd } = this.c;
+    const d = this.doors[i];
+    const p = d ? this.doorPoint(d) : { x: this.at.x, y: 0.6, z: this.at.z };
+    snd.sfx('laugh', 1, 0.8);
+    ui.pop({ ...p, y: p.y + 0.3 }, 'Hä hä hää!', 'bad');
+  }
+  raidAway(gone: boolean): void {
+    const { ui } = this.c;
+    if (gone) ui.say('Kaverin yhteys pätkii. Odotetaan hetki.', 1.2);
+  }
+  /** Kaveri ei palannut: talo voittaa. */
+  raidForfeit(): void {
+    if (this.phase === 'over') return;
+    this.fled = true;
+    this.win();
+  }
+  private fled = false;
+  /** Tilannekuva kaverin puhelimelle. */
+  raidSnap(): Pick<Snap, 'p' | 'hp' | 'f' | 'w' | 'd' | 'e' | 'b' | 's' | 'k'> {
+    const { st } = this.c;
+    const c = (v: number) => Math.round(v * 100);
+    const deg = (v: number) => Math.round((Math.atan2(Math.sin(v), Math.cos(v)) * 180) / Math.PI);
+    const state = (f: Foe): number => (f.state === 'die' ? 3 : f.stun > 0 ? 4 : f.state === 'rope' ? 1 : f.state === 'hit' ? 2 : f.state === 'fall' ? 6 : f.slow > 0 ? 5 : 0);
+    const b = this.boss;
+    return {
+      p: this.phase === 'over' ? 'over' : this.raid && this.raid.clock > RAID.time ? 'prep' : 'fight',
+      hp: Math.ceil(this.hp),
+      f: this.foes.map((f) => [f.id, MOB_LIST.indexOf(f.kind), c(f.p.pos.x), c(f.p.pos.y), c(f.p.pos.z), deg(f.p.face), state(f), Math.round((f.hp / f.max) * 100)]),
+      w: this.towers.map((w) => [w.id, KIND_LIST.indexOf(w.kind), w.lvl, c(w.at.x), c(w.at.y), c(w.at.z), deg(w.aim), w.out > 0 ? 0 : w.hp]),
+      d: this.doors.map((d) => [this.spots.indexOf(d.e), DOOR_STATES.indexOf(d.state), Math.round(d.state === 'knock' ? Math.min(1, d.t / d.span) * 100 : this.works.openness(d.b) * 100), d.queue.length]),
+      e: [c(st.eye.x), c(st.eye.y), c(st.eye.z), deg(Math.atan2(st.gaze.x, st.gaze.z))],
+      ...(b ? { b: [this.doors.indexOf(b.door), Math.round(b.open * 100), Math.round(b.reach * 100), Math.round((b.hp / b.max) * 100), ['gone', 'peek', 'reach', 'slam', 'hurt', 'dead'].indexOf(b.state)] } : {}),
+      ...(this.shotLog.length ? { s: this.shotLog.splice(0).slice(-10) } : {}),
+      k: this.kills,
+    };
+  }
+  /** Heitto näkyy myös kaverin puhelimella. */
+  private logShot(kind: number, a: P3, b: P3, t: number): void {
+    if (!this.raid) return;
+    const c = (v: number) => Math.round(v * 100);
+    this.shotLog.push([kind, c(a.x), c(a.y), c(a.z), c(b.x), c(b.y), c(b.z), c(t)]);
+  }
 
   /** Testipelaaja: rakentaa hyville paikoille ja heittää lumipalloja ihmisen tahtiin. skill 0–1. */
   /** Paikka, josta näkee eniten vihollisten reittejä. */
@@ -1760,5 +1914,6 @@ export const LIESI: GameDef = {
     { icon: 'spark', text: 'Kaatuneista saa kipinöitä. Osta lisää väkeä tai napauta puolustajaa ja paranna sitä.' },
   ],
   levels: NIGHTS.map(({ name, goal }) => ({ name, goal })),
+  net: 'Kaveri hyökkää',
   start: (c, level) => new Siege(c, level),
 };

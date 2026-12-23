@@ -2,6 +2,8 @@ import type { Orchestra } from './engine/audio';
 import { TUNES } from './engine/audio';
 import { MOODS, type Stage } from './engine/stage';
 import { type Ui, h, icon, pic, stars } from './engine/ui';
+import type { RaidHost } from './raid/host';
+import { inviteUrl } from './raid/secret';
 import type { Home } from './scan/home';
 
 export interface Level {
@@ -32,6 +34,8 @@ export interface Ctx {
   duo: boolean;
   /** Helpotus 0–0,6: huoneet ovat erilaisia, joten taso helpottuu, kun sille on hävitty monta kertaa peräkkäin. */
   ease: number;
+  /** Kaverin hyökkäys toiselta puhelimelta. */
+  raid?: RaidHost;
   /** Peli päättyi. */
   end(o: Outcome): void;
 }
@@ -47,6 +51,8 @@ export interface GameDef {
   levels: Level[];
   /** Kaksinpelin nimi, jos peliä voi pelata kahdestaan samalla puhelimella. */
   duo?: string;
+  /** Napin teksti, jos kaveri voi pelata toista puolta omalta puhelimeltaan. */
+  net?: string;
   start(c: Ctx, level: number): Run;
 }
 
@@ -72,6 +78,11 @@ const easing = (id: string, level: number): number => Math.min(0.6, (load(id).lo
 const store = (id: string, s: Save) => localStorage.setItem(KEY(id), JSON.stringify(s));
 export const total = (id: string): number => load(id).stars.reduce((a, b) => a + (b || 0), 0);
 
+export interface Choice {
+  level: number;
+  duo: boolean;
+  net?: boolean;
+}
 /** Odottaa valintaa; sulkeutuminen (null) voittaa aina. */
 type Pick<T> = (v: T) => void;
 const choose = <T>(build: (pick: Pick<T>) => void, closed: Promise<null>): Promise<T | null> => Promise.race([new Promise<T>(build), closed]);
@@ -90,7 +101,7 @@ export class Shell {
   private btn(text: string, cls: string, f: () => void, ic = ''): HTMLButtonElement {
     const b = this.ui.button(`hk-btn${cls ? '.' + cls : ''}`, ic ? icon(ic) : null, text);
     b.addEventListener('click', f);
-    if (!text) b.setAttribute('aria-label', ic === 'help' ? 'Näin pelaat' : 'Takaisin');
+    if (!text) b.setAttribute('aria-label', ic === 'help' ? 'Näin pelaat' : ic === 'again' ? 'Vaihda koodi' : 'Takaisin');
     return b;
   }
 
@@ -126,14 +137,14 @@ export class Shell {
     return i;
   }
 
-  /** Tasovalikko. Paluuarvo: taso, −1 = takaisin; duo = kaksinpeli. */
-  levels(g: GameDef): Promise<{ level: number; duo: boolean } | null> {
+  /** Tasovalikko. Paluuarvo: taso, −1 = takaisin; duo = kaksinpeli samalla puhelimella, net = kaveri toisella puhelimella. */
+  levels(g: GameDef): Promise<Choice | null> {
     const { ui } = this;
     ui.accent(g.accent);
     const s = load(g.id);
     const quit = ui.closeBtn.onclick as (() => void) | null;
     const done = s.stars.filter((x) => x > 0).length;
-    return choose<{ level: number; duo: boolean }>((pick) => {
+    return choose<Choice>((pick) => {
       const next = g.levels.findIndex((_, i) => !s.stars[i]);
       const list = g.levels.map((l, i) => {
         // Yhden tason saa aina ohittaa, jos se tuntuu liian vaikealta.
@@ -148,7 +159,8 @@ export class Shell {
         pick({ level: -1, duo: false });
       };
       ui.corner('close', back);
-      const how = this.btn(g.duo ? '' : 'Näin pelaat', 'soft.small', () => void this.how(g).then(() => {
+      const more = g.duo ?? g.net;
+      const how = this.btn(more ? '' : 'Näin pelaat', 'soft.small', () => void this.how(g).then(() => {
         ui.corner('close', back);
         ui.show(panel);
       }), 'help');
@@ -157,10 +169,50 @@ export class Shell {
         h('div.hk-ribbon', g.title),
         h('p', g.tagline),
         h('div.hk-levels', ...list),
-        h('div.hk-row', this.btn(g.duo ? '' : 'Takaisin', 'soft.small', back, 'back'), g.duo ? this.btn(g.duo, 'accent.small', () => pick({ level: 0, duo: true }), 'duo') : null, how),
+        h('div.hk-row', this.btn(more ? '' : 'Takaisin', 'soft.small', back, 'back'), more ? this.btn(more, 'accent.small', () => pick({ level: 0, duo: true, net: !!g.net }), 'duo') : null, how),
       );
       ui.show(panel);
     }, this.closed);
+  }
+
+  /** Aula, jossa odotetaan toisen puhelimen pelaajaa. new = koodi vaihdetaan. */
+  async lobby(g: GameDef, host: RaidHost): Promise<'go' | 'back' | 'new' | null> {
+    const { ui } = this;
+    ui.accent(g.accent);
+    const again = host.met;
+    let tick = 0;
+    try {
+      return await choose<'go' | 'back' | 'new'>((pick) => {
+        const back = () => pick('back');
+        ui.corner('close', back);
+        const wait = h('p.hk-wait', 'Yhdistetään…');
+        const t0 = performance.now();
+        tick = window.setInterval(() => {
+          wait.textContent = !host.link.online ? (performance.now() - t0 > 12000 ? 'Yhteyttä ei saatu vielä. Tarkista verkko.' : 'Yhdistetään…') : again ? 'Odotetaan, että kaverisi on valmis…' : 'Odotetaan kaveria…';
+        }, 400);
+        const copy = this.btn('Kopioi linkki', 'soft.small', () => {
+          const url = inviteUrl(host.code);
+          navigator.clipboard.writeText(url).then(
+            () => (copy.lastChild!.textContent = 'Kopioitu!'),
+            () => (wait.textContent = url),
+          );
+        }, 'link');
+        ui.show(
+          h(
+            'div.hk-panel',
+            h('div.hk-ribbon', g.net ?? ''),
+            h('p', 'Kaverisi näkee huoneesi nukkekotina omalla puhelimellaan ja murtaa reikiä sen seiniin. Pidä liesi palamassa kolme minuuttia!'),
+            h('div.hk-code', ...host.code.split('').map((c) => h('b', c))),
+            h('p.hk-fine', 'Kaveri avaa kutsulinkin tai valitsee pelivalikosta “Hyökkää kaverin taloon” ja kirjoittaa koodin.'),
+            wait,
+            h('div.hk-row', this.btn('', 'soft.small', back, 'back'), copy, this.btn('', 'soft.small', () => pick('new'), 'again')),
+          ),
+        );
+        void host.ready().then(() => pick('go'));
+      }, this.closed);
+    } finally {
+      clearInterval(tick);
+    }
   }
 
   /** Ohjekortti. */
@@ -183,7 +235,7 @@ export class Shell {
   }
 
   /** Pelaa yhden tason loppuun. */
-  async play(g: GameDef, level: number, duo: boolean, home: Home): Promise<'menu' | 'again' | 'next' | null> {
+  async play(g: GameDef, level: number, duo: boolean, home: Home, raid?: RaidHost): Promise<'menu' | 'again' | 'next' | null> {
     const { ui, st, snd } = this;
     if (!load(g.id).seen && !(await this.how(g))) return null;
     ui.hide();
@@ -195,7 +247,7 @@ export class Shell {
     snd.play(TUNES[g.tune] ?? null);
     let over!: (o: Outcome) => void;
     const result = new Promise<Outcome>((res) => (over = res));
-    const run = g.start({ st, ui, snd, home, duo, ease: duo ? 0 : easing(g.id, level), end: (o) => over(o) }, level);
+    const run = g.start({ st, ui, snd, home, duo, ease: duo ? 0 : easing(g.id, level), raid, end: (o) => over(o) }, level);
     if (new URLSearchParams(location.search).has('manual')) Object.assign(window, { kotiRun: run });
     this.paused = false;
     let lost = 0;
