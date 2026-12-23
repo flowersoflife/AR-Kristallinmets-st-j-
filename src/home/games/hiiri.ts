@@ -10,6 +10,7 @@ import { Cat, Puppet, Rig } from '../engine/puppet';
 import { MOODS, type Touch } from '../engine/stage';
 import { h, icon, pic } from '../engine/ui';
 import { type Ctx, type GameDef, type Outcome, type Run, points } from '../kit';
+import type { Home } from '../scan/home';
 
 interface LevelInfo {
   name: string;
@@ -116,6 +117,36 @@ const LOOKS: Record<string, number> = { juusto: 0.21, keksi: 0.3, hillo: 0.34, k
 const COATS = ['kissa', 'kissa2', 'kissa3'];
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
+/**
+ * Tonttujen oven paikka seinän juurella. Oven edessä on vapaata lattiaa, jolle pääsee muualta huoneesta.
+ * Ahtaassa huoneessa kelpaa seinän kohta, jota pääsee lähimmäksi.
+ */
+export function doorway(home: Home, eye: P2, gaze: P2): { wall: number; u: number } {
+  const main = home.reach(0.14);
+  let best = -99;
+  let at = { wall: 0, u: home.wallLength(0) / 2 };
+  for (const roomy of [true, false]) {
+    for (let i = 0; i < home.walls; i++)
+      for (let u = roomy ? 0.35 : 0.2; u < home.wallLength(i) - (roomy ? 0.3 : 0.2); u += 0.15) {
+        const p = home.wallPoint(i, u, 0, 0.25);
+        const q = home.wallPoint(i, u, 0, 0.6);
+        let v = Math.min(0.6, home.clearance(q.x, q.z)) * 1.5 - Math.abs(dist2(p, eye) - 1.5) * 0.5 + (gaze.x * (p.x - eye.x) + gaze.z * (p.z - eye.z) > 0 ? 0.35 : 0);
+        if (roomy) {
+          if (home.clearance(p.x, p.z) < 0.16 || home.clearance(q.x, q.z) < 0.2 || !main[home.cell(q.x, q.z)]) continue;
+        } else {
+          const c = home.nearestFree(p, 0.14);
+          if (c >= 0) v -= dist2(home.at(c), p) * 8;
+        }
+        if (v > best) {
+          best = v;
+          at = { wall: i, u };
+        }
+      }
+    if (best > -99) break;
+  }
+  return at;
+}
+
 class Heist implements Run {
   private readonly lv: LevelInfo;
   private readonly rnd: () => number;
@@ -183,20 +214,7 @@ class Heist implements Run {
     this.me.copy(st.eye);
     this.was.copy(st.eye);
 
-    // Tonttujen ovi seinän juureen, eteen vapaata lattiaa.
-    let best = -99;
-    let at = { wall: 0, u: home.wallLength(0) / 2 };
-    for (let i = 0; i < home.walls; i++)
-      for (let u = 0.35; u < home.wallLength(i) - 0.3; u += 0.15) {
-        const p = home.wallPoint(i, u, 0, 0.25);
-        const q = home.wallPoint(i, u, 0, 0.6);
-        if (home.clearance(p.x, p.z) < 0.16 || home.clearance(q.x, q.z) < 0.2) continue;
-        const v = Math.min(0.6, home.clearance(q.x, q.z)) * 1.5 - Math.abs(dist2(p, st.eye) - 1.5) * 0.5 + (st.gaze.x * (p.x - st.eye.x) + st.gaze.z * (p.z - st.eye.z) > 0 ? 0.35 : 0);
-        if (v > best) {
-          best = v;
-          at = { wall: i, u };
-        }
-      }
+    const at = doorway(home, st.eye, st.gaze);
     this.nest = home.wallPoint(at.wall, at.u, 0, 0.05);
     this.nestN = home.wallNormal(at.wall);
     this.door = new Rig(st.toys, 'kolo', '#ffffff', 0.62);
@@ -305,7 +323,7 @@ class Heist implements Run {
       this.status();
     };
     st.handler = { down: () => false, tap: (t) => this.tap(t) };
-    ui.title(c.duo ? 'Ensimmäinen varas' : lv.name, home.floor.area < 2.6 ? 'Ahdas huone: isompi olisi helpompi' : lv.goal);
+    ui.title(c.duo ? 'Ensimmäinen varas' : lv.name, lv.goal);
     this.status();
     if (level === 0 && !c.duo) this.teach();
     else if (lv.tip) ui.say(lv.tip[0], 7, lv.tip[1]);
@@ -1377,7 +1395,9 @@ class Heist implements Run {
     b.hide -= dt;
     const goods = this.loot.filter((l) => l.state === 'room');
     for (const l of goods) if (!l.hook && this.bag.length < HOLD && l.p.distanceTo(f) < this.reach + 0.35) l.hook = true;
-    f.y += ((skill > 0.45 ? 0.75 : 1.2) - f.y) * Math.min(1, dt * 5);
+    // Taitava hiipii kyykyssä. Muutkin kumartuvat, kun herkku on matalalla.
+    const stoop = !b.path.length && goods.some((l) => l.p.y < 0.6 && dist2(l.p, f) < 1);
+    f.y += ((skill > 0.45 || stoop ? 0.75 : 1.2) - f.y) * Math.min(1, dt * 5);
     if (this.giant?.state === 'watch' && this.giant.t < 4 - (1 - skill) * 0.6) return;
     // Vaara: väistetään lähimpään varjoon. Taitava huomaa sen aikaisemmin.
     const pad = 0.05 + 0.28 * skill;

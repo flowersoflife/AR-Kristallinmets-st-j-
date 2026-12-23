@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pickSites } from '../src/home/engine/play';
+import { doorway } from '../src/home/games/hiiri';
 import { Field } from '../src/home/games/kevat';
 import { homeFromBoxes, homeFromScan, toHome } from '../src/home/scan/build';
 import { Home } from '../src/home/scan/home';
@@ -27,6 +28,18 @@ describe('satunnaiset huoneet', () => {
       const field = new Field(home);
       const shell = new Set(field.shell);
       expect(field.tops.filter((t) => !shell.has(t.f)).length, name).toBe(0);
+    }
+  });
+
+  it('tonttujen ovelle pääsee ahtaimmassakin huoneessa', () => {
+    // Kaappi täyttää huoneen niin, että lattiaa jää vain 42 sentin kaistale.
+    const strip = new Home(homeFromBoxes([{ x: -0.9, z: -1.1 }, { x: 0.9, z: -1.1 }, { x: 0.9, z: 1.1 }, { x: -0.9, z: 1.1 }], 2.4, [{ x: 0.21, z: 0, w: 1.38, d: 2.2, y0: 0, y1: 0.9, yaw: 0 }]));
+    for (const { name, home } of [...rooms, { name: 'kaistale', home: strip }]) {
+      const { wall, u } = doorway(home, { x: 0, z: 0 }, { x: 0, z: -1 });
+      const door = home.wallPoint(wall, u, 0, 0.05);
+      const q = home.at(home.nearestFree(door, 0.14));
+      // Saalis on perillä, kun pelaaja on alle 64 sentin päässä ovesta.
+      expect(Math.hypot(q.x - door.x, q.z - door.z), name).toBeLessThan(0.6);
     }
   });
 
