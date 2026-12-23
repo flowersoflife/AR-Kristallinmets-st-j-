@@ -23,7 +23,7 @@ export class OrbitDriver implements Driver {
   private before: { yaw: number; pitch: number; dist: number; at: THREE.Vector3 } | null = null;
   private min = 2;
   private max = 20;
-  private last = 0;
+  last = 0;
   private raf = 0;
   private readonly fingers = new Map<number, { x: number; y: number }>();
   private readonly off = new AbortController();

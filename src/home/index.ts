@@ -2,7 +2,7 @@ import './home.css';
 import { timeout } from '../room/view';
 import { calibrate } from './calibrate';
 import { Orchestra } from './engine/audio';
-import { keepAwake, watchAway } from './engine/awake';
+import { Away, keepAwake } from './engine/awake';
 import { FreeDriver } from './engine/free';
 import { modelThings } from './engine/model';
 import { type Driver, MOODS, Stage } from './engine/stage';
@@ -61,11 +61,13 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
   const rest = keepAwake();
   // Puhelun tai toisen sovelluksen ajaksi peli jää tauolle ja soitto hiljenee.
   let shell: Shell | null = null;
-  const away = (gone: boolean) => {
-    snd.hush(gone);
-    if (gone) shell?.halt?.();
-  };
-  const unwatch = watchAway(away);
+  const away = new Away(
+    () => driver?.last ?? 0,
+    (gone) => {
+      snd.hush(gone);
+      if (gone) shell?.halt?.();
+    },
+  );
   try {
     const session = mode === 'xr' ? requestHomeXr(ui.root) : null;
     let quit!: (v: null) => void;
@@ -92,7 +94,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
       const xr = new XrDriver(opened);
       driver = xr;
       xr.onClosed = () => quit(null);
-      xr.onAway = away;
+      xr.onAway = (gone) => away.check(gone);
       ui.say('Kamera avautui. Liikuta puhelinta rauhallisesti puolelta toiselle.', 0);
       if ((await Promise.race([xr.start(), closed])) === null) return;
       const toy = await Promise.race([data, closed]);
@@ -231,7 +233,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
     }
   } finally {
     rest();
-    unwatch();
+    away.close();
     if (document.body.contains(ui.root)) await closeAll(ui, snd, st, driver);
   }
 }

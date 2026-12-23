@@ -28,7 +28,7 @@ export class FreeDriver implements Driver {
   private readonly knob: HTMLElement;
   private readonly pos = new THREE.Vector3();
   private eyeY = EYE;
-  private last = 0;
+  last = 0;
   private raf = 0;
   private readonly off = new AbortController();
 

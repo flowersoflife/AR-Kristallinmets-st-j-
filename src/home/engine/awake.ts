@@ -24,9 +24,37 @@ export function keepAwake(): () => void {
   };
 }
 
-/** Kertoo, kun pelaaja poistuu pelistä (puhelu, lukitus tai toinen sovellus) ja kun hän palaa. Palauttaa purkajan. */
-export function watchAway(f: (gone: boolean) => void): () => void {
-  const tell = () => f(document.visibilityState !== 'visible');
-  document.addEventListener('visibilitychange', tell);
-  return () => document.removeEventListener('visibilitychange', tell);
+/**
+ * Kertoo, kun pelaaja poistuu pelistä (puhelu, lukitus tai toinen sovellus) ja kun hän palaa. Poistuminen lasketaan
+ * vasta, kun ruutuja ei enää piirretä: AR-tilassa peli voi näkyä, vaikka selain pitäisi itse sivua piilotettuna.
+ */
+export class Away {
+  private timer = 0;
+  private gone = false;
+  /** frame = milloin viimeisin ruutu piirrettiin (ms). */
+  constructor(
+    private readonly frame: () => number,
+    private readonly tell: (gone: boolean) => void,
+  ) {
+    document.addEventListener('visibilitychange', this.page);
+  }
+  private readonly page = (): void => this.check(document.visibilityState !== 'visible');
+  private get drawing(): boolean {
+    return performance.now() - this.frame() < 700;
+  }
+  /** Laite ilmoitti, että peli peittyi tai tuli taas näkyviin. */
+  check(hidden: boolean): void {
+    clearInterval(this.timer);
+    if (!hidden) return this.set(false);
+    this.timer = window.setInterval(() => this.set(!this.drawing), 400);
+  }
+  private set(gone: boolean): void {
+    if (gone === this.gone) return;
+    this.gone = gone;
+    this.tell(gone);
+  }
+  close(): void {
+    clearInterval(this.timer);
+    document.removeEventListener('visibilitychange', this.page);
+  }
 }

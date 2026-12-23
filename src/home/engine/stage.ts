@@ -67,6 +67,8 @@ export interface Driver {
   readonly lost: boolean;
   /** Oikean huoneen valon voimakkuus (1 = tavallinen) ja sävy, jos laite arvioi sen. */
   readonly light: { level: number; tint: THREE.Color; dir: THREE.Vector3 | null };
+  /** Milloin viimeisin ruutu piirrettiin (ms). */
+  readonly last: number;
   onFrame: ((dt: number) => void) | null;
   onClosed: (() => void) | null;
   /** Huoneen koordinaatiston siirtymä, jota laite korjaa ankkurin avulla. */

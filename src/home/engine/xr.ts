@@ -36,7 +36,7 @@ export class XrDriver implements Driver {
   private pinned = false;
   private anchor: XRAnchor | null = null;
   private anchorAsked = false;
-  private last = 0;
+  last = 0;
   private slow = 0;
   private scale = 1;
   private firstPose: (() => void) | null = null;
