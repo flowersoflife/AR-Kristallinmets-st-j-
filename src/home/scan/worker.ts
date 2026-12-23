@@ -1,5 +1,6 @@
 import { type ScanShape, homeFromScan } from './build';
 import type { HomeData } from './home';
+import { type Found, Recall } from './known';
 import { type MeshData, dropSpecks, surfaceNets } from './nets';
 import { VOX, Volume, levelY } from './volume';
 
@@ -17,10 +18,11 @@ export interface ShotMsg {
   proj: Float32Array;
   cam: Float32Array;
 }
-export type ToWorker = ShotMsg | { t: 'peek'; shape: ScanShape } | { t: 'finish'; shape: ScanShape } | { t: 'reset' };
+export type ToWorker = ShotMsg | { t: 'peek'; shape: ScanShape } | { t: 'finish'; shape: ScanShape } | { t: 'reset' } | { t: 'rooms'; rooms: HomeData[] } | { t: 'recall'; floorY: number };
 export type FromWorker =
   | { t: 'mesh'; mesh: MeshData; shots: number }
   | { t: 'floor'; y: number }
+  | { t: 'known'; found: Found | null }
   | { t: 'peek'; home: HomeData; frame: { cx: number; cz: number; cos: number; sin: number } }
   | { t: 'home'; home: HomeData; frame: { cx: number; cz: number; cos: number; sin: number } };
 
@@ -77,11 +79,20 @@ export function floorOf(vol: Volume): number | null {
 if ('WorkerGlobalScope' in globalThis) {
   let vol = new Volume();
   let last = 0;
+  let recall: Recall | null = null;
   const send = (m: FromWorker, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
   self.onmessage = (e: MessageEvent<ToWorker>) => {
     const m = e.data;
     if (m.t === 'reset') {
       vol = new Volume();
+      return;
+    }
+    if (m.t === 'rooms') {
+      recall = m.rooms.length ? new Recall(m.rooms) : null;
+      return;
+    }
+    if (m.t === 'recall') {
+      send({ t: 'known', found: recall?.find(vol, m.floorY) ?? null });
       return;
     }
     if (m.t === 'shot') {

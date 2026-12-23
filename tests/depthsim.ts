@@ -52,7 +52,7 @@ export function trace(m: RoomModel, o: V3, d: V3): number {
 }
 
 /** Kävelee huoneessa puhelin kädessä ja syöttää kohinaiset syvyyskuvat mittaukselle. offset siirtää ja kiertää koordinaatiston kuten oikea AR-istunto. */
-export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?: number; noise?: number; floorY?: number; turn?: number; dx?: number; dz?: number }): void {
+export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?: number; noise?: number; floorY?: number; turn?: number; dx?: number; dz?: number; from?: number; to?: number }): void {
   const r = rng(o.seed ?? 1);
   const noise = o.noise ?? 0.015;
   const [W, H] = [60, 104];
@@ -62,7 +62,8 @@ export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?:
   const [ct, st] = [Math.cos(turn), Math.sin(turn)];
   const depth = new Float32Array(W * H);
   for (let f = 0; f < n; f++) {
-    const a = f / n;
+    // from ja to rajaavat kierrosta: koko matka on kaksi kierrosta huoneen ympäri.
+    const a = (o.from ?? 0) + ((o.to ?? 1) - (o.from ?? 0)) * (f / n);
     // Kaksi kierrosta ympäri: ensin vaakaan, sitten alaviistoon. Askel eteen ja sivulle.
     const yaw = a * Math.PI * 4 + (r() - 0.5) * 0.1;
     const pitch = -0.18 - 0.5 * (0.5 - 0.5 * Math.cos(a * Math.PI * 9)) + (r() - 0.5) * 0.06;

@@ -5,8 +5,9 @@ import type { Orchestra } from './engine/audio';
 import type { Stage } from './engine/stage';
 import { type Ui, h, icon } from './engine/ui';
 import type { XrDriver } from './engine/xr';
-import type { FlatPlane, ScanShape } from './scan/build';
+import { type FlatPlane, type Frame, type ScanShape, fromHome } from './scan/build';
 import { type HomeData, type Platform, Home } from './scan/home';
+import type { Found } from './scan/known';
 import type { MeshData } from './scan/nets';
 import type { FromWorker, ShotMsg, ToWorker } from './scan/worker';
 
@@ -21,8 +22,8 @@ type Mode = 'auto' | 'corners' | 'top';
 
 const NAMES: Record<Platform['kind'], string> = { floor: 'Lattia', low: 'Koroke', seat: 'Matala pinta', table: 'Pöytätaso', shelf: 'Hylly', high: 'Korkea taso' };
 
-/** Mitattu pinta hehkuvana verkkona: pelaaja näkee, mitä puhelin on jo nähnyt. */
-function scanMaterial(u: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
+/** Mitattu pinta hehkuvana verkkona: pelaaja näkee, mitä puhelin on jo nähnyt. tint = yksi väri kaikille pinnoille. */
+function scanMaterial(u: Record<string, THREE.IUniform>, tint = ''): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: u,
     transparent: true,
@@ -39,7 +40,7 @@ void main(){ vP = position; vN = normal; vec4 mv = modelViewMatrix * vec4(positi
 float line(float v, float w){ float f = fwidth(v); float d = abs(fract(v) - 0.5); return smoothstep(0.5 - w - f, 0.5 - w + f * 0.2, d); }
 void main(){
   vec3 n = normalize(vN); float up = n.y; float y = vP.y - uFloor;
-  vec3 c = y < 0.12 && up > 0.5 ? vec3(0.18, 0.95, 0.80) : up > 0.72 ? vec3(1.0, 0.76, 0.24) : vec3(0.55, 0.50, 1.0);
+  vec3 c = ${tint || 'y < 0.12 && up > 0.5 ? vec3(0.18, 0.95, 0.80) : up > 0.72 ? vec3(1.0, 0.76, 0.24) : vec3(0.55, 0.50, 1.0)'};
   vec3 a = abs(n); vec3 g = vP * 5.0;
   float l = a.y > 0.6 ? max(line(g.x, 0.03), line(g.z, 0.03)) : max(line(g.y, 0.03), a.x > a.z ? line(g.z, 0.03) : line(g.x, 0.03));
   float d = distance(vP, uEye);
@@ -77,25 +78,26 @@ class Outline {
   end(): void {
     this.group.children.forEach((c, i) => (c.visible = i < this.used));
   }
-  /** Lattian kulmista kattoon; h = 0 piirtää vain lattian. */
-  box(c: P2[], y: number, hh: number, guess: (i: number) => boolean, closed = true): void {
+  /** Lattian kulmista kattoon; h = 0 piirtää vain lattian. sure = varman seinän väri. */
+  box(c: P2[], y: number, hh: number, guess: (i: number) => boolean, closed = true, sure = 0): void {
     const V = (p: P2, dy: number) => new THREE.Vector3(p.x, y + dy, p.z);
     c.forEach((p, i) => {
       const q = c[(i + 1) % c.length];
       if (closed || i < c.length - 1) {
-        this.line(V(p, 0), V(q, 0), guess(i) ? 1 : 0);
-        if (hh) this.line(V(p, hh), V(q, hh), guess(i) ? 1 : 0);
+        this.line(V(p, 0), V(q, 0), guess(i) ? 1 : sure);
+        if (hh) this.line(V(p, hh), V(q, hh), guess(i) ? 1 : sure);
       }
-      if (hh) this.line(V(p, 0), V(p, hh), guess(i) || guess((i + c.length - 1) % c.length) ? 1 : 0);
+      if (hh) this.line(V(p, 0), V(p, hh), guess(i) || guess((i + c.length - 1) % c.length) ? 1 : sure);
     });
   }
 }
 
 /**
  * Kalibrointi: pelaaja kiertää huoneen katsellen, ja puhelin rakentaa siitä pelihuoneen. Seinät ja huonekalut
- * löytyvät itsestään; nurkat voi merkitä myös käsin. Palauttaa null, jos pelaaja lopettaa.
+ * löytyvät itsestään; nurkat voi merkitä myös käsin. rooms = aiemmin mitatut huoneet: jos jokin niistä tunnistetaan,
+ * sitä tarjotaan heti. Palautettu huone on silloin sama olio kuin rooms-listassa.
  */
-export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Promise<Home> {
+export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra, rooms: HomeData[] = []): Promise<Home> {
   const worker = new Worker(new URL('./scan/worker.ts', import.meta.url), { type: 'module' });
   const send = (m: ToWorker, t: Transferable[] = []) => worker.postMessage(m, t);
   const uni = { uT: { value: 0 }, uFloor: { value: -9 }, uOut: { value: 1 }, uEye: { value: new THREE.Vector3() } };
@@ -106,8 +108,14 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
   const cursor = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.1, 32).rotateX(-Math.PI / 2), outline.mats[1]);
   cursor.renderOrder = 61;
   cursor.visible = false;
+  // Tutun huoneen huonekalut syttyvät kerralla, myös ne, joita ei ole vielä katsottu.
+  const ghostUni = { uT: uni.uT, uFloor: { value: -9 }, uOut: { value: 0 }, uEye: { value: new THREE.Vector3() } };
+  const ghost = new THREE.Mesh(new THREE.BufferGeometry(), scanMaterial(ghostUni, 'up > 0.72 ? vec3(0.55, 1.0, 0.86) : vec3(0.16, 0.80, 0.72)'));
+  ghost.frustumCulled = false;
+  ghost.renderOrder = -4;
+  ghost.visible = false;
   const group = new THREE.Group();
-  group.add(skin, outline.group, cursor);
+  group.add(skin, ghost, outline.group, cursor);
   st.scene.add(group);
 
   // Käyttöliittymä
@@ -162,6 +170,12 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
   let tops: { p: Platform; at: THREE.Vector3 }[] = [];
   const seen = new Set<string>();
   let finished = false;
+  let known: Found | null = null;
+  let knownTops: { p: Platform; at: P2 }[] = [];
+  let recallT = 2.5;
+  let recalling = false;
+  let doubts = 0;
+  let refused = !rooms.length;
   const depth = new DepthWalls();
   const o = new THREE.Vector3();
   const d = new THREE.Vector3();
@@ -169,6 +183,7 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
   const floorY = () => floor ?? depthFloor ?? (startY ?? 0) - PHONE_H;
   const shape = (c: P2[], known: boolean[]): ScanShape => ({ corners: c, known, floorY: floorY(), height, planes: flats });
   const walls = () => [...planeWalls, ...segs];
+  if (rooms.length) send({ t: 'rooms', rooms });
 
   return new Promise<Home>((resolve, reject) => {
     const cleanup = () => {
@@ -178,6 +193,7 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       st.scene.remove(group);
       group.traverse((x) => (x as THREE.Mesh).geometry?.dispose());
       skin.material.dispose();
+      ghost.material.dispose();
       outline.mats.forEach((m) => m.dispose());
       panel.remove();
       cross.remove();
@@ -196,13 +212,44 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       ui.say('Rakennan pelihuonetta…', 0);
       snd.sfx('spell');
       navigator.vibrate?.(60);
+      still();
+      send({ t: 'finish', shape: shape(c, known) });
+    };
+    const still = () => {
       drv.onScan = null;
       try {
         drv.session.pauseDepthSensing?.();
       } catch {
         /* syvyyskuvaa ei ollut käytössä */
       }
-      send({ t: 'finish', shape: shape(c, known) });
+    };
+    const enter = (data: HomeData, f: Frame) => {
+      drv.pin(new THREE.Matrix4().makeRotationY(-Math.atan2(f.sin, f.cos)).setPosition(f.cx, floorY(), f.cz));
+      cleanup();
+      resolve(new Home(data));
+    };
+    /** Tuttu huone löytyi tai katosi: ehdotus pysyy näkyvissä, vaikka yksi vertailu epäonnistuisi. */
+    const recalled = (f: Found | null) => {
+      recalling = false;
+      if (finished || refused || mode !== 'auto') return;
+      if (!f) {
+        if (known && ++doubts > 2) known = null;
+        return refresh();
+      }
+      doubts = 0;
+      if (!known) {
+        navigator.vibrate?.([40, 60, 80]);
+        snd.sfx('field');
+        ghostUni.uOut.value = 0;
+      }
+      if (known?.room !== f.room) show(rooms[f.room].things, ghost);
+      known = f;
+      knownTops = rooms[f.room].platforms
+        .filter((p) => p.kind !== 'floor' && p.r > 0.1)
+        .sort((a, b) => b.area - a.area)
+        .slice(0, 9)
+        .map((p) => ({ p, at: fromHome(f.frame, p) }));
+      refresh();
     };
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data;
@@ -211,22 +258,16 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       else if (m.t === 'peek') {
         peeking = false;
         if (!finished) showTops(m.home, m.frame);
-      } else {
-        const f = m.frame;
-        const y = floorY();
-        drv.pin(new THREE.Matrix4().makeRotationY(-Math.atan2(f.sin, f.cos)).setPosition(f.cx, y, f.cz));
-        cleanup();
-        resolve(new Home(m.home));
-      }
+      } else if (m.t === 'known') recalled(m.found);
+      else enter(m.home, m.frame);
     };
-    const show = (m: MeshData) => {
-      const g = skin.geometry;
-      g.dispose();
+    const show = (m: MeshData, to = skin) => {
+      to.geometry.dispose();
       const n = new THREE.BufferGeometry();
       n.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
       n.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
       n.setIndex(new THREE.BufferAttribute(m.index, 1));
-      skin.geometry = n;
+      to.geometry = n;
     };
     const showTops = (home: HomeData, f: { cx: number; cz: number; cos: number; sin: number }) => {
       tops = home.platforms
@@ -264,6 +305,19 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       navigator.vibrate?.(40);
       setMode(heightKnown ? 'corners' : 'top');
     };
+    const bFresh = btn('Mittaa uudelleen', 'soft.small', () => {
+      refused = true;
+      known = null;
+      refresh();
+    });
+    const bKnown = btn('Pelaa tässä', '', () => {
+      if (!known || finished) return;
+      finished = true;
+      navigator.vibrate?.(60);
+      snd.sfx('spell');
+      still();
+      enter(rooms[known.room], known.frame);
+    });
     const bManual = btn('Merkitse nurkat', 'soft.small', () => {
       corners = [];
       heightKnown = planeH !== null;
@@ -285,8 +339,10 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
     });
     const bClose = btn('Valmis', 'accent', closeRoom);
     const refresh = () => {
-      bManual.hidden = mode !== 'auto' || (t < 14 && !fit);
-      bUse.hidden = mode !== 'auto' || !fit;
+      const old = mode === 'auto' && !!known;
+      bFresh.hidden = bKnown.hidden = !old;
+      bManual.hidden = old || mode !== 'auto' || (t < 14 && !fit);
+      bUse.hidden = old || mode !== 'auto' || !fit;
       bUndo.hidden = mode === 'auto';
       bAdd.hidden = mode !== 'corners';
       bTop.hidden = mode !== 'top';
@@ -303,6 +359,7 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
         if (corners.length < 3) return `Osoita seuraavaan nurkkaan. Jos sohva on tiellä, osoita nurkkaan katossa. (${corners.length} merkitty)`;
         return corners.length === 3 ? 'Neljäs nurkka (keltainen) on arvio. Paina Valmis tai lisää kulmia.' : 'Kun olet kiertänyt huoneen, paina Valmis.';
       }
+      if (known) return 'Tuttu huone! Jos viivat osuvat seiniin ja huonekaluihin, voit aloittaa heti.';
       if (floor === null && depthFloor === null) return 'Näytä puhelimelle lattiaa ja liikuta sitä hitaasti.';
       const n = tops.length;
       if (fit && n >= 3) return 'Hienoa! Pelit saavat käyttöönsä nämä pinnat. Näytä lisää tai paina ”Huone on valmis”.';
@@ -381,7 +438,14 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       uni.uT.value = t;
       uni.uFloor.value = y;
       uni.uEye.value.copy(o);
-      uni.uOut.value += ((mode === 'auto' && !finished ? 1 : 0.25) - uni.uOut.value) * Math.min(1, dt * 4);
+      uni.uOut.value += ((mode === 'auto' && !finished && !known ? 1 : 0.25) - uni.uOut.value) * Math.min(1, dt * 4);
+      ghost.visible = !!known;
+      if (known) {
+        const f = known.frame;
+        ghostUni.uOut.value += (1 - ghostUni.uOut.value) * Math.min(1, dt * 2.5);
+        ghost.position.set(f.cx, y, f.cz);
+        ghost.rotation.y = -Math.atan2(f.sin, f.cos);
+      }
       outline.begin();
       cursor.visible = false;
       if (mode === 'auto') {
@@ -403,11 +467,24 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
           peekT = 2.2;
           send({ t: 'peek', shape: shape(cleanCorners(fit.corners) ?? fit.corners, fit.known) });
         }
-        if (fit) outline.box(fit.corners, y, planeH ?? DEFAULT_H, (i) => !fit!.known[i]);
-        tops.forEach((q, i) => {
-          const c = st.root.worldToLocal(q.at.clone());
-          ui.mark(st, `top${i}`, c, NAMES[q.p.kind], 'gold');
-        });
+        recallT -= dt;
+        if (!refused && !recalling && recallT <= 0 && depthOk && !finished && !drv.lost) {
+          recalling = true;
+          recallT = known ? 2.4 : 1.2;
+          send({ t: 'recall', floorY: y });
+        }
+        if (known) {
+          const r = rooms[known.room];
+          const f = known.frame;
+          outline.box(r.corners.map((p) => fromHome(f, p)), y, r.height, () => false, true, 2);
+          knownTops.forEach(({ p, at }, i) => ui.mark(st, `top${i}`, st.root.worldToLocal(o.clone().set(at.x, y + p.y, at.z)), NAMES[p.kind], 'ally'));
+        } else {
+          if (fit) outline.box(fit.corners, y, planeH ?? DEFAULT_H, (i) => !fit!.known[i]);
+          tops.forEach((q, i) => {
+            const c = st.root.worldToLocal(q.at.clone());
+            ui.mark(st, `top${i}`, c, NAMES[q.p.kind], 'gold');
+          });
+        }
       } else if (mode === 'top') {
         // Korkeus luetaan siitä, missä katse ohittaa viimeksi merkityn nurkan pystylinjan.
         const c = corners[corners.length - 1];
@@ -439,10 +516,11 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       outline.end();
       cFloor.e.classList.toggle('ok', floor !== null || depthFloor !== null);
       const n = fit ? fit.known.filter(Boolean).length : Math.min(2, walls().length);
-      cWalls.label.textContent = mode === 'auto' ? `Seinät ${n}/4` : `Nurkat ${corners.length}`;
-      cWalls.e.classList.toggle('ok', mode === 'auto' ? !!fit : corners.length >= 3);
-      cTops.label.textContent = `Pinnat ${tops.length}`;
-      cTops.e.classList.toggle('ok', tops.length >= 3);
+      const count = known ? rooms[known.room].platforms.length - 1 : tops.length;
+      cWalls.label.textContent = known ? 'Seinät' : mode === 'auto' ? `Seinät ${n}/4` : `Nurkat ${corners.length}`;
+      cWalls.e.classList.toggle('ok', mode === 'auto' ? !!known || !!fit : corners.length >= 3);
+      cTops.label.textContent = `Pinnat ${count}`;
+      cTops.e.classList.toggle('ok', count >= 3);
       if (!finished) {
         const s = hint();
         if (ui.saying !== s) ui.say(s, 0);

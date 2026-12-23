@@ -16,7 +16,8 @@ import { playRaid as raid } from './raid/attack';
 import { RaidHost } from './raid/host';
 import { myCode } from './raid/secret';
 import { homeFromBoxes } from './scan/build';
-import { Home } from './scan/home';
+import { type HomeData, Home } from './scan/home';
+import { rememberRoom, savedRooms } from './scan/memory';
 import { MODELS, type ModelName } from './scan/rooms';
 
 export { xrSupported } from '../room/view';
@@ -66,6 +67,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
     ui.say(session ? 'Avataan AR-kameraa. Jos puhelin kysyy lupaa, salli se.' : 'Ladataan huonetta…', 0);
     const data = preloadHome();
     data.catch(() => {});
+    const memory = session ? savedRooms().catch((): HomeData[] => []) : Promise.resolve<HomeData[]>([]);
     let home: Home;
     if (session) {
       // Jos istunto valmistuu vasta luovuttamisen jälkeen, se suljetaan heti.
@@ -88,9 +90,11 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
       if (!toy) return;
       st = new Stage(xr, toy, ui.root);
       if (manual) Object.assign(window, { koti: { st, ui, snd, xr } });
-      const h = await Promise.race([calibrate(st, xr, ui, snd), closed]);
+      const rooms = await Promise.race([memory, new Promise<HomeData[]>((r) => setTimeout(r, 1500, []))]);
+      const h = await Promise.race([calibrate(st, xr, ui, snd, rooms), closed]);
       if (!h) return;
       home = h;
+      if (!rooms.includes(h.data)) void rememberRoom(h.data).catch(() => {});
     } else {
       const toy = await Promise.race([data, closed]);
       if (!toy) return;
@@ -155,6 +159,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
         const h = await Promise.race([calibrate(stage, driver, ui, snd), closed]);
         if (!h) return;
         home = h;
+        void rememberRoom(h.data).catch(() => {});
         first = true;
         continue;
       }
