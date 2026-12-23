@@ -305,8 +305,8 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra): Pro
       }
       if (floor === null && depthFloor === null) return 'Näytä puhelimelle lattiaa ja liikuta sitä hitaasti.';
       const n = tops.length;
-      if (fit && n >= 3) return 'Hienoa! Pelit saavat käyttöönsä nämä pinnat. Näytä lisää tai paina Huone on valmis.';
-      if (fit && t - fitAt > 14) return 'Huone on mitattu. Jos huone on lähes tyhjä, pelit rakentavat lattialle omat tasonsa. Paina Huone on valmis.';
+      if (fit && n >= 3) return 'Hienoa! Pelit saavat käyttöönsä nämä pinnat. Näytä lisää tai paina ”Huone on valmis”.';
+      if (fit && t - fitAt > 14) return 'Huone on mitattu. Jos huone on lähes tyhjä, pelit rakentavat lattialle omat tasonsa. Paina ”Huone on valmis”.';
       if (fit) return depthOk ? 'Huone löytyi! Kulje nyt pöytien, sohvan ja hyllyjen luona, niin ne tulevat mukaan peliin.' : 'Huone löytyi. Katso vielä pöytiä ja sohvaa yläviistosta noin metrin päästä.';
       const w = walls().length;
       if (w) return 'Seinä löytyi. Käänny hitaasti ja näytä muutkin seinät, noin 1–4 metrin päästä.';

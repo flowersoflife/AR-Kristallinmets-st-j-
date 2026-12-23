@@ -127,7 +127,7 @@ class Attack {
   private hp = 20;
   private flame = 1;
   private hurt = 0;
-  private giant: { p: Puppet; face: GiantFace; arm: GiantArm; reach: number; t: number; hp: number } | null = null;
+  private giant: { p: Puppet; face: GiantFace; arm: GiantArm; reach: number; t: number; hp: number; hole: number } | null = null;
   private giantUsed = false;
   private giantArmed = false;
   private sent = 0;
@@ -326,20 +326,26 @@ class Attack {
   private readGiant(s: Snap): void {
     const { st, snd } = this;
     if (s.b && !this.giant) {
-      this.giant = { p: new Puppet(st.toys, 'peikko', '#86b9bd', GIANT), face: new GiantFace(st.toys, GIANT * 0.18), arm: new GiantArm(st.toys, 0.7), reach: 0, t: 0, hp: 100 };
+      this.giant = { p: new Puppet(st.toys, 'peikko', '#86b9bd', GIANT), face: new GiantFace(st.toys, GIANT * 0.18), arm: new GiantArm(st.toys, 0.7), reach: 0, t: 0, hp: 100, hole: -1 };
       this.giantUsed = true;
       snd.sfx('roar');
-      // Jättiläinen näkyy parhaiten, kun sen seinä on kuvan takaosassa.
-      const q = this.holes[s.b[0]];
-      if (q) {
-        const n = this.home.wallNormal(q.wall);
-        this.orbit?.face(Math.atan2(n.x, n.z) + 0.24);
-      }
     } else if (!s.b && this.giant) {
       this.orbit?.back();
       bursts.dust(st.fx, this.giant.p.pos, 2.5);
       this.dropGiant();
     }
+    // Jättiläinen näkyy parhaiten, kun sen seinä on kuvan takaosassa. Kun se siirtyy toisen seinän taakse, kamera
+    // seuraa, ellei pelaaja ole jo ottanut kuvaa haltuunsa.
+    const g = this.giant;
+    const q = s.b && this.holes[s.b[0]];
+    if (!g || !s.b || !q || g.hole === s.b[0]) return;
+    if (g.hole < 0 || this.orbit?.led) {
+      const n = this.home.wallNormal(q.wall);
+      const top = this.home.wallPoint(q.wall, q.u, GIANT * 1.42, -0.3 - 0.62 * GIANT);
+      // Vaakaruudulla tila loppuisi kesken ja talo kutistuisi liikaa.
+      this.orbit?.face(Math.atan2(n.x, n.z) + 0.24, innerHeight > innerWidth ? top : undefined);
+    }
+    g.hole = s.b[0];
   }
   private finish(r: 0 | 1): void {
     this.over = r;
@@ -509,6 +515,8 @@ class Attack {
       ui.say('Napauta seinää, jonka takaa jättiläinen kurottaa sisään.', 0.6, 'jatti');
       return;
     }
+    // Heräävä jättiläinen kurkistaa seinän yli juuri siitä, missä neuvo muuten olisi.
+    if (this.giant && this.giant.t < 6) return;
     const go = (n: number) => {
       this.step = n;
       this.stepT = 0;
@@ -864,7 +872,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
     };
     const wait = h('p.hk-wait', 'Yhdistetään…');
     const card = (text: string) => ui.show(h('div.hk-panel', pic('hiisi', 'hk-hero'), h('h2', 'Hyökkäys kaverin taloon'), h('div.hk-code', ...code.split('').map((c) => h('b', c))), h('p', text), wait, h('div.hk-row', button(ui, 'soft', 'Peruuta', () => quit(null)))));
-    card('Kaverisi avaa pelin Muurinmurtajat ja valitsee “Kaveri hyökkää”. Hyökkäys alkaa, kun hän on valmis.');
+    card('Kaverisi avaa pelin Muurinmurtajat ja valitsee ”Kaveri hyökkää”. Hyökkäys alkaa, kun hän on valmis.');
     snd.play(TUNES.hub);
     const toy = await Promise.race([toys, closed]);
     if (!toy) return;
@@ -931,7 +939,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
           const title = end === 'lost' ? 'Yhteys katkesi' : won ? 'Voitit!' : 'Talo kesti';
           const text = end === 'lost' ? 'Kaverisi lopetti pelin tai hänen verkkonsa katkesi.' : won ? 'Hiidet sammuttivat kaverisi kotilieden.' : 'Kokeile murtaa reiät kaverin selän takaa ja lähetä kaksi joukkoa yhtä aikaa eri suunnista.';
           ui.corner('close', () => quit(null));
-          ui.show(h('div.hk-panel', pic(won ? 'hiisi' : 'tonttu', 'hk-hero'), h('h2', title), h('p', text), h('div.hk-row', button(ui, 'soft', 'Lopeta', () => res(false)), button(ui, '', 'Uudestaan', () => res(true)))));
+          ui.show(h('div.hk-panel', pic(won ? 'hiisi' : 'tonttu', 'hk-hero'), h('h2', title), h('p', text), h('div.hk-row', button(ui, 'soft', 'Lopeta', () => res(false)), button(ui, '', 'Uusi erä', () => res(true)))));
         }),
         closed,
       ]);
@@ -940,7 +948,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
       stage.onFrame = null;
       if (!again) return;
       news = null;
-      card('Odotetaan, että kaverisi valitsee “Uudestaan”.');
+      card('Odotetaan, että kaverisi valitsee ”Uusi erä”.');
       snd.play(TUNES.hub);
     }
   } finally {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { P2 } from '../../room/geom';
+import type { P2, P3 } from '../../room/geom';
 import type { Driver } from '../engine/stage';
 
 /** Kiertokamera hyökkääjän nukkekodille: veto kiertää, nipistys tai rulla lähentää ja kaksi sormea siirtää. */
@@ -73,11 +73,15 @@ export class OrbitDriver implements Driver {
     this.before = null;
     this.place(0);
   }
-  /** Kääntyy katsomaan taloa tästä suunnasta, kunnes back kutsutaan tai pelaaja ottaa kuvan itse haltuunsa. */
-  face(yaw: number): void {
+  /** Kääntyy katsomaan taloa tästä suunnasta, kunnes back kutsutaan tai pelaaja ottaa kuvan itse haltuunsa. top = piste, jonka pitää myös mahtua kuvaan. */
+  face(yaw: number, top?: P3): void {
     if (!this.corners.length) return;
     this.before ??= { yaw: this.yaw, pitch: this.pitch, dist: this.dist, at: this.at.clone() };
-    this.fit(this.yaw + Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)));
+    this.fit(this.yaw + Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)), top);
+  }
+  /** Kamera on kääntynyt itse, eikä pelaaja ole vielä koskenut siihen. */
+  get led(): boolean {
+    return !!this.before;
   }
   back(): void {
     const b = this.before;
@@ -88,13 +92,14 @@ export class OrbitDriver implements Driver {
     this.dist = b.dist;
     this.at.copy(b.at);
   }
-  private fit(yaw: number): void {
+  private fit(yaw: number, top?: P3): void {
     const { corners, height } = this;
     const xs = corners.map((p) => p.x);
     const zs = corners.map((p) => p.z);
     const tall = innerHeight > innerWidth;
     this.yaw = yaw;
-    this.pitch = tall ? 0.95 : 0.86;
+    // Seinän yli kurkistava näkyy vain matalammasta kulmasta.
+    this.pitch = (tall ? 0.95 : 0.86) - (top ? 0.24 : 0);
     const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
     const cz = (Math.max(...zs) + Math.min(...zs)) / 2;
     // Etäisyys kasvaa, kunnes lattian nurkat ja takaseinien yläreuna mahtuvat mittarien ja korttien väliin.
@@ -113,7 +118,7 @@ export class OrbitDriver implements Driver {
           v.set(cx + (p.x - cx) * 1.05, back ? height * (tall ? 1 : 0.45) : 0, cz + (p.z - cz) * 1.05).project(this.camera);
           return Math.abs(v.x) < 0.98 && v.y > (tall ? -0.56 : -0.5) && v.y < (tall ? 0.74 : 0.8);
         });
-        if (!fit) continue;
+        if (!fit || (top && v.set(top.x, top.y, top.z).project(this.camera).y > (tall ? 0.8 : 0.94))) continue;
         this.dist = d;
         this.at.copy(at);
         break;

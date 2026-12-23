@@ -82,7 +82,7 @@ const NIGHTS: Night[] = [
   { name: 'Ensimmäinen koputus', goal: 'Torju kaksi hyökkäystä', coins: 110, tools: ['jousi'], hard: 1, waves: [{ doors: 1, mobs: [['hiisi', 5]], gap: 2.6 }, { doors: 1, mobs: [['hiisi', 8]], gap: 1.9 }] },
   { name: 'Kylmä veto', goal: 'Nopeat hallat tulevat kahdesta seinästä', coins: 120, tools: ['jousi', 'tykki'], hard: 1.1, waves: [{ doors: 1, mobs: [['hiisi', 6], ['halla', 3]], gap: 1.8 }, { doors: 1, mobs: [['halla', 9]], gap: 1.25 }, { doors: 2, mobs: [['hiisi', 9], ['halla', 8]], gap: 1.05 }] },
   { name: 'Köysien yö', goal: 'Kiipijät hyökkäävät hyllyille puolustajien kimppuun', coins: 145, tools: ['jousi', 'tykki', 'muurari'], hard: 1.1, waves: [{ doors: 1, mobs: [['kiipija', 4], ['hiisi', 6]], gap: 1.6 }, { doors: 1, mobs: [['halla', 8], ['kiipija', 5]], gap: 1.25 }, { doors: 2, mobs: [['hiisi', 11], ['kiipija', 7], ['halla', 4]], gap: 0.95 }] },
-  { name: 'Peikkojen marssi', goal: 'Kilpi torjuu lumipallot edestä', coins: 160, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.15, waves: [{ doors: 1, mobs: [['hiisi', 6], ['peikko', 1]], gap: 1.8 }, { doors: 1, mobs: [['halla', 8], ['kiipija', 4]], gap: 1.3 }, { doors: 1, mobs: [['hiisi', 8], ['peikko', 2]], gap: 1.4 }, { doors: 1, mobs: [['halla', 6], ['peikko', 2], ['kiipija', 5]], gap: 1.2 }] },
+  { name: 'Peikkojen marssi', goal: 'Peikon kilpi vaimentaa osumat edestä', coins: 160, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.15, waves: [{ doors: 1, mobs: [['hiisi', 6], ['peikko', 1]], gap: 1.8 }, { doors: 1, mobs: [['halla', 8], ['kiipija', 4]], gap: 1.3 }, { doors: 1, mobs: [['hiisi', 8], ['peikko', 2]], gap: 1.4 }, { doors: 1, mobs: [['halla', 6], ['peikko', 2], ['kiipija', 5]], gap: 1.2 }] },
   { name: 'Jättiläinen', goal: 'Joku iso kurkistaa seinän läpi. Osu silmään!', coins: 190, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1.2, waves: [{ doors: 1, mobs: [['hiisi', 8], ['halla', 4]], gap: 1.4 }, { doors: 1, mobs: [['hiisi', 6]], gap: 3.2, boss: true }] },
   { name: 'Loputon yö', goal: 'Kuinka monta aaltoa kestät?', coins: 160, tools: ['jousi', 'tykki', 'kello', 'muurari'], hard: 1, waves: [] },
 ];
@@ -1086,7 +1086,7 @@ class Siege implements Run, RaidGame {
         if (Math.random() < 0.35) ui.pop({ x: f.p.pos.x, y: f.p.pos.y + f.p.height, z: f.p.pos.z }, 'Kilpi!', 'ice');
         if (!this.told) {
           this.told = true;
-          ui.say('Kilpi torjuu puolet edestä. Kierrä peikon taakse ja heitä selkään!', 4, 'peikko');
+          ui.say('Kilpi puolittaa osumat edestä. Kierrä peikon taakse ja heitä selkään!', 4, 'peikko');
         }
       }
     }
