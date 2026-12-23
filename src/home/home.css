@@ -186,7 +186,7 @@
 .hk-level:active { transform: translateY(4px); }
 .hk-level > b { grid-row: 1 / 3; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--accent); color: #fff; font: 400 1.5rem/1 'Lilita One', sans-serif; }
 .hk-level > span:not(.hk-stars) { font: 400 1.08rem/1.12 'Lilita One', sans-serif; }
-.hk-level > small { grid-column: 2 / 4; font: 700 .86rem/1.2 Nunito, sans-serif; opacity: .8; }
+.hk-level > small { grid-column: 2 / 4; font: 700 .86rem/1.2 Nunito, sans-serif; text-wrap: pretty; opacity: .8; }
 .hk-level > small > em { float: right; margin-left: 10px; font: 400 .95rem/1.2 'Lilita One', sans-serif; color: #a86200; }
 .hk-level.locked { filter: grayscale(1); opacity: .55; }
 .hk-level.next { box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--gold), 0 8px 0 5px var(--ink); }
@@ -231,9 +231,19 @@
 .hk-cross { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; box-shadow: inset 0 0 0 4px #fff, 0 0 0 3px var(--ink), inset 0 0 0 7px var(--ink); pointer-events: none; }
 .hk-cross::after { content: ''; position: absolute; inset: 19px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--ink); }
 
+@media (min-width: 700px) {
+  .hk-games { width: min(100%, 820px); grid-template-columns: repeat(3, 1fr); }
+  .hk-game { min-height: 215px; }
+}
 @media (orientation: landscape) and (max-height: 560px) {
   .hk-games { width: min(100%, 860px); grid-template-columns: repeat(3, 1fr); }
   .hk-game { min-height: 150px; }
+  .hk-logo { margin: -54px 0 9px; font-size: 2.6rem; }
+  .hk-logo br { display: none; }
+  .hk-logo small { margin-top: 7px; }
+  /* Kaikki kuusi tasoa näkyvät yhdellä kertaa kahdessa palstassa. */
+  .hk-panel:has(> .hk-levels) { width: min(100%, 720px); }
+  .hk-levels { grid-template-columns: 1fr 1fr; gap: 9px 13px; }
   .hk-tip { top: calc(env(safe-area-inset-top) + 66px); }
   /* Matalalla ruudulla kortit ovat pienempiä, jotta huone jää näkyviin. */
   .hk-dock { bottom: calc(env(safe-area-inset-bottom) + 19px); gap: 8px; }
@@ -242,9 +252,5 @@
   .hk-tool span { font-size: .8rem; }
   .hk-tool em { bottom: -11px; font-size: .84rem; }
   .hk-extra { bottom: calc(env(safe-area-inset-bottom) + 96px); }
-}
-@media (min-width: 700px) {
-  .hk-games { width: min(100%, 820px); grid-template-columns: repeat(3, 1fr); }
-  .hk-game { min-height: 215px; }
 }
 @media (prefers-reduced-motion: reduce) { .hk-panel, .hk-game { animation: none; } }

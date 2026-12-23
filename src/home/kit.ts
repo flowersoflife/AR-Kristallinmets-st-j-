@@ -139,7 +139,7 @@ export class Shell {
       });
       const all = games.reduce((s, g) => s + total(g.id), 0);
       const row = h('div.hk-row', ...extra.map((x) => this.btn(x.label, x.hot ? 'small.hot' : 'soft.small', () => pick(x.id), x.icon)));
-      ui.show(h('h1.hk-logo', 'Neljän seinän', h('br'), 'sisällä', h('small', all ? `Tähtiä ${all} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}` : 'Kuusi strategiapeliä, joiden kenttä on oma huoneesi')), h('div.hk-games', ...cards), row);
+      ui.show(h('h1.hk-logo', 'Neljän seinän ', h('br'), 'sisällä', h('small', all ? `Tähtiä ${all} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}` : 'Kuusi strategiapeliä, joiden kenttä on oma huoneesi')), h('div.hk-games', ...cards), row);
     }, this.closed);
   }
   /** Palkintohylly: valikko väistyy, ja palkinnot seisovat huoneen omilla pinnoilla. */
