@@ -4,7 +4,7 @@ import { Orchestra, TUNES } from '../engine/audio';
 import { keepAwake } from '../engine/awake';
 import { type Breach, WallWorks, wallPaint } from '../engine/breach';
 import { Fig, bursts } from '../engine/fx';
-import { GiantArm } from '../engine/giant';
+import { GiantArm, GiantFace } from '../engine/giant';
 import { Outside } from '../engine/outside';
 import { dist2 } from '../engine/play';
 import { Puppet, Rig } from '../engine/puppet';
@@ -127,7 +127,7 @@ class Attack {
   private hp = 20;
   private flame = 1;
   private hurt = 0;
-  private giant: { p: Puppet; arm: GiantArm; reach: number; t: number } | null = null;
+  private giant: { p: Puppet; face: GiantFace; arm: GiantArm; reach: number; t: number; hp: number } | null = null;
   private giantUsed = false;
   private giantArmed = false;
   private sent = 0;
@@ -326,7 +326,7 @@ class Attack {
   private readGiant(s: Snap): void {
     const { st, snd } = this;
     if (s.b && !this.giant) {
-      this.giant = { p: new Puppet(st.toys, 'peikko', '#7fa0b8', GIANT), arm: new GiantArm(st.toys, 0.7), reach: 0, t: 0 };
+      this.giant = { p: new Puppet(st.toys, 'peikko', '#86b9bd', GIANT), face: new GiantFace(st.toys, GIANT * 0.18), arm: new GiantArm(st.toys, 0.7), reach: 0, t: 0, hp: 100 };
       this.giantUsed = true;
       snd.sfx('roar');
       // Jättiläinen näkyy parhaiten, kun sen seinä on kuvan takaosassa.
@@ -338,9 +338,7 @@ class Attack {
     } else if (!s.b && this.giant) {
       this.orbit?.back();
       bursts.dust(st.fx, this.giant.p.pos, 2.5);
-      this.giant.p.remove();
-      this.giant.arm.remove();
-      this.giant = null;
+      this.dropGiant();
     }
   }
   private finish(r: 0 | 1): void {
@@ -730,9 +728,15 @@ class Attack {
     const at = home.wallPoint(q.wall, q.u, 0, -0.3 - 0.62 * GIANT);
     g.p.put({ ...at, y: 0 }, Math.atan2(n.x, n.z));
     g.p.mode = b[4] === 4 ? 'stun' : 'idle';
-    // Pää kumartuu katsomaan taloon. Lyöntiliike veisi kädet seinän läpi, joten vartalo pysyy paikallaan.
-    g.p.headPitch = 0.3 + 0.2 * g.reach;
+    // Lyöntiliike veisi kädet seinän läpi, joten vartalo pysyy paikallaan. Pää on sama yksisilmäinen, jonka puolustaja näkee reiässä.
+    const head = g.p.joint('head');
+    if (head) head.scale = 0.001;
     g.p.update(dt);
+    if (b[3] < g.hp) g.face.hit();
+    g.hp = b[3];
+    g.p.point('head', 0, 0, 0, v3);
+    const eye = { x: v3.x + n.x * GIANT * 0.19, y: v3.y + GIANT * 0.19, z: v3.z + n.z * GIANT * 0.19 };
+    g.face.draw(dt, g.t, eye, Math.atan2(n.x, n.z), { x: this.at.x, y: 0.2, z: this.at.z }, b[4] === 4 ? 0.1 : 0.95, b[4] === 4 ? -1 : 0.3 + 0.7 * g.reach);
     g.reach += (b[2] / 100 - g.reach) * Math.min(1, dt * 8);
     const { hand } = g.arm;
     hand.visible = g.reach > 0.03;
@@ -748,6 +752,12 @@ class Attack {
     const right = { x: n.z, z: -n.x };
     g.arm.draw({ x: at.x - right.x * 0.62, y: GIANT * 0.7, z: at.z - right.z * 0.62 }, 0.16, home.wallPoint(q.wall, q.u, q.v0 + 0.3, -0.05));
     st.fx.bar(home.wallPoint(q.wall, q.u, home.height * 0.62, 0.1), 0.8, b[3] / 100, '#ff5a4a', 0.045);
+  }
+  private dropGiant(): void {
+    this.giant?.p.remove();
+    this.giant?.face.remove();
+    this.giant?.arm.remove();
+    this.giant = null;
   }
   private drawHearth(dt: number): void {
     const { st } = this;
@@ -779,8 +789,7 @@ class Attack {
     });
     this.holes.forEach((q) => q?.crew.forEach((c) => c.remove()));
     this.shots.forEach((s) => toys.remove(s.id));
-    this.giant?.p.remove();
-    this.giant?.arm.remove();
+    this.dropGiant();
     this.friend.remove();
     this.hearth.remove();
     this.works.dispose();

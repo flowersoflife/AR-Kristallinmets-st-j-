@@ -10,22 +10,31 @@ mkdirSync(out, { recursive: true });
 const eye = () => {
   const { sim, look, actor, prop, R } = window;
   sim(320, 0.95, (r) => !!r.boss);
-  sim(30, 0.6, (r) => r.boss.state === 'peek' && r.boss.t > 1.2);
-  sim(6, -1, (r) => r.eyeFlash <= 0 && r.boss.state === 'peek');
+  sim(30, 0.6, (r) => r.boss.state === 'peek' && r.boss.rise > 0.97);
   const b = R().boss;
+  // Silmä auki ja käsi jo tulossa: pelissä nämä ovat eri hetkiä, kansikuvassa sama.
+  b.state = 'reach';
+  b.t = 0.5;
+  for (let i = 0; i < 16; i++) {
+    b.open = 1.3;
+    sim(1 / 30, -1);
+  }
   const h = window.koti.home;
   const n = h.wallNormal(b.door.e.wall);
   const w = h.wallPoint(b.door.e.wall, b.door.e.u, b.door.e.v0, 0);
   const at = (f, s, y = 0) => [w.x + n.x * f - n.z * s, y, w.z + n.z * f + n.x * s];
   const yaw = Math.PI + Math.atan2(n.x, n.z);
   const wide = innerWidth > innerHeight * 1.4;
+  // Käsi tulee lieden puolelta, joten jousimies seisoo toisella puolella.
+  const hearth = R().at;
+  const s = Math.sign((hearth.x - w.x) * -n.z + (hearth.z - w.z) * n.x) || 1;
   const { rotation, position } = window.koti.st.root;
-  const archer = actor('tonttu', '#3f8f4f', 0.3, at(0.62, wide ? 0.44 : 0.25, 0.08), yaw + 0.75);
+  const archer = actor('tonttu', '#3f8f4f', 0.27, at(0.7, wide ? -0.5 * s : -0.33 * s, 0.05), yaw + (s > 0 ? 1.05 : 0.75));
   archer.hold('bow', 'L', 0.95, new rotation.constructor(0.4, 0, 0), new position.constructor(0, 0.02, 0.05), 0xffffff);
   archer.play('shoot', 1.2);
   for (let i = 0; i < 20; i++) archer.update(1 / 60);
-  prop('tykki', '#ffffff', 0.36, at(0.84, wide ? -0.42 : -0.25, 0.08), yaw - 0.2);
-  look(at(1.55, 0.02, 0.5), at(0, 0, wide ? 0.36 : 0.3), wide ? 40 : 45);
+  prop('tykki', '#ffffff', 0.32, at(0.92, wide ? 0.46 * s : 0.33 * s, 0.05), yaw + 0.2 * s);
+  look(at(1.75, 0, 0.52), at(0, 0, wide ? 0.42 : 0.38), wide ? 40 : 46);
 };
 const CARDS = {
   home: { game: 'liesi', room: 'living', level: 5, size: [720, 400], set: eye },
