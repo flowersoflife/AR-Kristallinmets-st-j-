@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Frame, fromHome, homeFromScan } from '../src/home/scan/build';
 import type { HomeData } from '../src/home/scan/home';
 import { type Found, Recall } from '../src/home/scan/known';
@@ -6,6 +6,9 @@ import { sameRoom } from '../src/home/scan/memory';
 import { BEDROOM, KITCHEN, LIVING, type RoomModel } from '../src/home/scan/rooms';
 import { Volume } from '../src/home/scan/volume';
 import { walkScan } from './depthsim';
+
+// Huoneen mittaus on raskas: kuormitettu kone saa käyttää siihen aikaa.
+vi.setConfig({ testTimeout: 30000 });
 
 // Uusi istunto: eri origo, eri suunta ja puhelimen korkeus nollakohtana.
 const AWAY = { turn: 2.2, dx: 1.3, dz: -0.7, floorY: -1.37 };

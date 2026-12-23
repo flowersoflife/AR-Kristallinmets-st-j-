@@ -61,6 +61,9 @@ export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?:
   const turn = o.turn ?? 0;
   const [ct, st] = [Math.cos(turn), Math.sin(turn)];
   const depth = new Float32Array(W * H);
+  // Mittaus arpoo näytepisteensä: testissä arvonta on toistettava, jotta tulos on sama joka koneella.
+  const dice = Math.random;
+  Math.random = rng((o.seed ?? 1) + 77);
   for (let f = 0; f < n; f++) {
     // from ja to rajaavat kierrosta: koko matka on kaksi kierrosta huoneen ympäri.
     const a = (o.from ?? 0) + ((o.to ?? 1) - (o.from ?? 0)) * (f / n);
@@ -98,4 +101,5 @@ export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?:
     };
     vol.add(shot);
   }
+  Math.random = dice;
 }

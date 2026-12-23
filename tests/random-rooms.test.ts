@@ -72,7 +72,7 @@ describe('satunnaiset huoneet', () => {
 
 describe('satunnaisten huoneiden mittaus kohinaisista syvyyskuvista', () => {
   // Tavallinen, L-kirjaimen muotoinen ja täyteen ahdettu huone.
-  const measure = (seed: number) => {
+  const measure = (seed: number, close: boolean) => {
     const m = randomModel(seed);
     const real = new Home(homeFromBoxes(m.corners, m.height, m.boxes));
     // Pelaaja katselee ympärilleen huoneen väljimmässä kohdassa ja sitten sen toisella puolella.
@@ -82,18 +82,29 @@ describe('satunnaisten huoneiden mittaus kohinaisista syvyyskuvista', () => {
     const other = real.at(cells.reduce((a, c) => (away(c) > away(a) ? c : a)));
     const vol = new Volume();
     const boxes = m.boxes.map((b) => ({ ...b, look: 'wood' as const }));
+    const sees = (q: { x: number; z: number }, p: { x: number; y: number; z: number }) => real.los({ x: q.x, y: 1.45, z: q.z }, { x: p.x, y: p.y + 0.06, z: p.z });
     const spots = [roomy, other];
-    spots.forEach((at, i) => walkScan(vol, { name: '', corners: m.corners, height: m.height, boxes, start: { ...at, yaw: 0 } }, { seconds: 12, noise: 0.012, seed: seed + i }));
+    // Ohjeen mukaan hyllyjä katsotaan vielä noin metrin päästä.
+    if (close)
+      for (const p of real.surfaces) {
+        if (p.kind !== 'shelf' || p.y > 1.2 || p.area < 0.12 || spots.slice(2).some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.3)) continue;
+        const off = (c: number) => Math.abs(Math.hypot(real.at(c).x - p.x, real.at(c).z - p.z) - 1) + (sees(real.at(c), p) ? 0 : 1);
+        const free = cells.filter((c) => real.clear[c] >= 0.2);
+        const best = free.reduce((a, c) => (off(c) < off(a) ? c : a), free[0]);
+        if (off(best) < 0.6) spots.push(real.at(best));
+      }
+    spots.forEach((at, i) => walkScan(vol, { name: '', corners: m.corners, height: m.height, boxes, start: { ...at, yaw: 0 } }, { seconds: i < 2 ? 12 : 6, noise: 0.012, seed: seed + i }));
     const { home, frame } = homeFromScan(vol, { corners: m.corners, known: m.corners.map(() => true), floorY: 0, height: m.height });
-    const near = (p: { x: number; y: number; z: number }) => spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2.6 && real.los({ x: q.x, y: 1.45, z: q.z }, { x: p.x, y: p.y + 0.06, z: p.z }));
+    const near = (p: { x: number; y: number; z: number }) => spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2.6 && sees(q, p));
     return { real, seen: new Home(home), frame, near };
   };
 
-  it('alle kolmen metrin päästä nähdyistä pinnoista löytyvät melkein kaikki', () => {
+  // Kaukaa hyllylevy on kuvassa vain muutaman pisteen korkuinen, läheltä katsottuna levyistä ei saa puuttua juuri mitään.
+  it.each([['kahdesta paikasta katsottuna suurin osa pinnoista löytyy', false, 0.2], ['kun hyllyjä katsoo myös metrin päästä, löytyvät melkein kaikki', true, 0.06]] as const)('%s', (_name, close, limit) => {
     const lost: string[] = [];
     let all = 0;
     for (const seed of [2, 4, 5, 9, 16]) {
-      const { real, seen, frame, near } = measure(seed);
+      const { real, seen, frame, near } = measure(seed, close);
       const sets = seen.platforms.map((p) => ({ y: p.y, cells: new Set(p.cells) }));
       for (const p of real.surfaces) {
         if (p.area < 0.15 || p.y > 1.2 || !near(p)) continue;
@@ -107,6 +118,6 @@ describe('satunnaisten huoneiden mittaus kohinaisista syvyyskuvista', () => {
       expect(seen.floor.area, `lattia ${seed}`).toBeGreaterThan(real.floor.area * 0.6);
     }
     expect(all).toBeGreaterThan(20);
-    expect(lost.length, `${all} pinnasta: ${lost.join(', ')}`).toBeLessThanOrEqual(all * 0.1);
+    expect(lost.length, `${all} pinnasta: ${lost.join(', ')}`).toBeLessThanOrEqual(all * limit);
   }, 60000);
 });

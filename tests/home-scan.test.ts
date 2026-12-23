@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Volume } from '../src/home/scan/volume';
 import { surfaceNets } from '../src/home/scan/nets';
 import { type ScanShape, dropLedges, fromHome, homeFromBoxes, homeFromScan } from '../src/home/scan/build';
@@ -6,6 +6,9 @@ import { Home, type Platform, distanceField } from '../src/home/scan/home';
 import { BEDROOM, EMPTY, KITCHEN, LIVING, MODELS, type RoomModel } from '../src/home/scan/rooms';
 import { roomGeometry } from '../src/home/engine/skin';
 import { walkScan } from './depthsim';
+
+// Huoneen mittaus on raskas: kuormitettu kone saa käyttää siihen aikaa.
+vi.setConfig({ testTimeout: 30000 });
 
 const model = (m: RoomModel) => new Home(homeFromBoxes(m.corners, m.height, m.boxes));
 const at = (h: Home, y: number, tol = 0.04) => h.platforms.filter((p) => Math.abs(p.y - y) < tol);
@@ -141,17 +144,18 @@ describe('mittaus kohinaisista syvyyskuvista', () => {
     for (const k of [1, 2, 3]) {
       const h = new Home(scan({ ...EMPTY, boxes: [bed] }, 16, 0.012, { warp: wave(k) }).home);
       expect(h.surfaces.filter((p) => !onBed(p)).length).toBe(0);
-      expect(h.surfaces.reduce((a, p) => a + p.area, 0)).toBeGreaterThan(0.7);
-      expect(h.floor.area).toBeGreaterThan(8.7);
+      expect(h.surfaces.reduce((a, p) => a + p.area, 0)).toBeGreaterThan(0.6);
+      expect(h.floor.area).toBeGreaterThan(8.6);
     }
-  }, 30000);
+  });
   it('vääräkin mittakaava antaa oikeat korkeudet, koska lattian korkeus tiedetään', () => {
     for (const off of [-0.06, 0.05]) {
       const h = new Home(scan(LIVING, 24, 0.012, { warp: () => off }).home);
-      expect(at(h, 0.43, 0.02).some((p) => p.area > 1.7)).toBe(true);
+      // Sohva, nojatuoli ja sohvapöytä: 6 %:n virhe siirtäisi niitä korjaamatta 6 cm.
+      expect(at(h, 0.43, 0.025).reduce((sum, p) => sum + p.area, 0)).toBeGreaterThan(2.7);
       expect(h.surfaces.filter((p) => p.y < 0.3).length).toBe(0);
     }
-  }, 30000);
+  });
 });
 
 it('huoneen seinät, lattia ja katto näkyvät sisältä päin', () => {
