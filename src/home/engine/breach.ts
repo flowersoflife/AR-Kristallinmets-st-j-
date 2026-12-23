@@ -170,7 +170,10 @@ export class WallWorks {
   }
   /** Tiilen keskipiste huoneessa; depth > 0 = seinän ulkopuolelle. */
   private centre(c: number, r: number, depth: number): { p: P3; wall: number } {
-    const x = (c + 0.5 - (r % 2) * 0.5) * BRICK_W;
+    let x = (c + 0.5 - (r % 2) * 0.5) * BRICK_W;
+    // Seinät kiertävät huoneen: ennen ensimmäistä on viimeinen.
+    if (x < 0) x += this.total;
+    else if (x > this.total) x -= this.total;
     let w = this.start.length - 1;
     while (w > 0 && this.start[w] > x) w--;
     return { p: this.home.wallPoint(w, x - this.start[w], (r + 0.5) * BRICK_H, -depth), wall: w };
@@ -275,7 +278,8 @@ export class WallWorks {
         const solid = this.value(cc, rr) < 0.985;
         const rim = solid && [[-1, 0], [1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(([x, y]) => this.value(cc + x, rr + y) > 0.985);
         if (rim && have === undefined) {
-          const id = this.toys.add(`tiili${(cc + rr * 3) % 3}`);
+          // Ensimmäisen seinän alussa sarake voi olla negatiivinen.
+          const id = this.toys.add(`tiili${((cc % 3) + 3) % 3}`);
           const { p, wall } = this.centre(cc, rr, BRICK_D / 2 + 0.004);
           const n = this.home.wallNormal(wall);
           this.toys.set(id, this.brick(p, Math.atan2(n.x, n.z), 0, 0, 1.0));

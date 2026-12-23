@@ -18,6 +18,9 @@ export class OrbitDriver implements Driver {
   readonly at = new THREE.Vector3(0, 0.3, 0);
   private readonly now = { yaw: 0, pitch: 0.9, dist: 14, at: new THREE.Vector3(0, 0.3, 0) };
   private corners: P2[] = [];
+  private height = 2.5;
+  /** Kuvan paikka ennen kuin kamera kääntyi itse. */
+  private before: { yaw: number; pitch: number; dist: number; at: THREE.Vector3 } | null = null;
   private min = 2;
   private max = 20;
   private last = 0;
@@ -53,44 +56,79 @@ export class OrbitDriver implements Driver {
   }
 
   /** Rajaa kuvan niin, että koko talo näkyy. Pystyruudulla pitkä sivu kulkee ruutua ylöspäin. */
-  frame(corners: P2[], height: number, fly = true): void {
+  frame(corners: P2[], height: number): void {
     this.corners = corners;
+    this.height = height;
     const xs = corners.map((p) => p.x);
     const zs = corners.map((p) => p.z);
     const w = Math.max(...xs) - Math.min(...xs);
     const d = Math.max(...zs) - Math.min(...zs);
-    const tall = innerHeight > innerWidth;
-    this.yaw = (w > d) === tall ? Math.PI / 2 - 0.16 : -0.16;
-    this.pitch = tall ? 0.95 : 0.86;
-    this.at.set((Math.max(...xs) + Math.min(...xs)) / 2, Math.min(0.5, height * 0.2), (Math.max(...zs) + Math.min(...zs)) / 2);
-    // Etäisyys kasvaa, kunnes lattian nurkat ja takaseinien yläreuna mahtuvat mittarien ja korttien väliin.
-    const v = new THREE.Vector3();
-    for (this.dist = 4; this.dist < 24; this.dist += 0.25) {
-      this.put(this.yaw, this.pitch, this.dist, this.at);
-      // Takaseinä näkyy täydessä korkeudessa, etuseinä matalana.
-      const mid = this.camera.position.distanceTo(this.at);
-      const fit = corners.every((p) => {
-        const back = v.set(p.x, this.at.y, p.z).distanceTo(this.camera.position) > mid;
-        v.set(p.x * 1.05, back ? height : 0, p.z * 1.05).project(this.camera);
-        return Math.abs(v.x) < 0.98 && v.y > (tall ? -0.56 : -0.62) && v.y < (tall ? 0.74 : 0.8);
-      });
-      if (fit) break;
-    }
+    this.fit((w > d) === innerHeight > innerWidth ? Math.PI / 2 - 0.16 : -0.16);
     this.min = this.dist * 0.32;
     this.max = this.dist * 1.5;
     this.now.at.copy(this.at);
-    this.now.yaw = this.yaw - (fly ? 1.1 : 0);
-    this.now.pitch = this.pitch - (fly ? 0.5 : 0);
-    this.now.dist = this.dist * (fly ? 1.7 : 1);
+    this.now.yaw = this.yaw - 1.1;
+    this.now.pitch = this.pitch - 0.5;
+    this.now.dist = this.dist * 1.7;
+    this.before = null;
     this.place(0);
+  }
+  /** Kääntyy katsomaan taloa tästä suunnasta, kunnes back kutsutaan tai pelaaja ottaa kuvan itse haltuunsa. */
+  face(yaw: number): void {
+    if (!this.corners.length) return;
+    this.before ??= { yaw: this.yaw, pitch: this.pitch, dist: this.dist, at: this.at.clone() };
+    this.fit(this.yaw + Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)));
+  }
+  back(): void {
+    const b = this.before;
+    this.before = null;
+    if (!b) return;
+    this.yaw = b.yaw;
+    this.pitch = b.pitch;
+    this.dist = b.dist;
+    this.at.copy(b.at);
+  }
+  private fit(yaw: number): void {
+    const { corners, height } = this;
+    const xs = corners.map((p) => p.x);
+    const zs = corners.map((p) => p.z);
+    const tall = innerHeight > innerWidth;
+    this.yaw = yaw;
+    this.pitch = tall ? 0.95 : 0.86;
+    const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+    const cz = (Math.max(...zs) + Math.min(...zs)) / 2;
+    // Etäisyys kasvaa, kunnes lattian nurkat ja takaseinien yläreuna mahtuvat mittarien ja korttien väliin.
+    // Katseen korkeus valitaan niin, että talo osuu vapaan alueen keskelle ja näkyy mahdollisimman isona.
+    const v = new THREE.Vector3();
+    const at = new THREE.Vector3();
+    this.dist = 24;
+    for (let y = 0.6; y > -1.6; y -= 0.1) {
+      at.set(cx, y, cz);
+      for (let d = 4; d < this.dist; d += 0.2) {
+        this.put(yaw, this.pitch, d, at);
+        const mid = this.camera.position.distanceTo(at);
+        const fit = corners.every((p) => {
+          const back = v.set(p.x, y, p.z).distanceTo(this.camera.position) > mid;
+          // Vaakaruudulla takaseinän yläosa saa jäädä mittarien taakse, jotta lattia näkyy isompana.
+          v.set(cx + (p.x - cx) * 1.05, back ? height * (tall ? 1 : 0.45) : 0, cz + (p.z - cz) * 1.05).project(this.camera);
+          return Math.abs(v.x) < 0.98 && v.y > (tall ? -0.56 : -0.5) && v.y < (tall ? 0.74 : 0.8);
+        });
+        if (!fit) continue;
+        this.dist = d;
+        this.at.copy(at);
+        break;
+      }
+    }
   }
 
   look(dx: number, dy: number): void {
     if (this.fingers.size > 1) return;
+    this.before = null;
     this.yaw -= dx * 0.0062;
     this.pitch = Math.max(0.3, Math.min(1.5, this.pitch + dy * 0.0052));
   }
   private zoom(k: number): void {
+    this.before = null;
     this.dist = Math.max(this.min, Math.min(this.max, this.dist * k));
   }
   private pan(dx: number, dy: number): void {

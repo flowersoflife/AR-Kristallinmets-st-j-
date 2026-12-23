@@ -54,12 +54,15 @@ Huone mitataan kerran kiertämällä se puhelin kädessä, ja sen jälkeen samas
 - **Valon verkko** (`valo`) – vuoropohjainen aluevaltaus: kolme toisensa näkevää prismaa valaisee kolmion, ja huonekalut katkaisevat säteet
 - **Hiirenhiljaa** (`hiiri`) – hiiviskely omalla keholla: kissojen lyhdyt näkevät puhelimen, ja huonekalut antavat suojan
 
+**Kaveri hyökkää** (Muurinmurtajat): toinen puolustaa oikeaa huonettaan AR:ssä, ja toinen näkee sen omalla puhelimellaan nukkekotina, murtaa seiniin reikiä ja lähettää joukkoja sinne, minne puolustaja ei katso. Hyökkääjä ei tarvitse AR:ää. Kutsulinkki on `?hyokkaa=KOODI`, puolustajan suora linkki `?puolusta`. Huoneen muoto, puolustajan paikka ja katseen suunta kulkevat julkisen MQTT-välittäjän kautta salattuina koodista johdetulla avaimella, eikä koodi näy välittäjälle. Kamerakuva ei lähde puhelimesta. Kahden välilehden kokeilu ilman verkkoa: lisää molempiin osoitteisiin `&valittaja=tama`.
+
 Koodi on kansiossa `src/home`:
 
 - `scan/` – huoneen mittaus: syvyyskuvat yhdistetään tilavuudeksi omassa säikeessään (`worker.ts`, `build.ts`), tulos on `Home` (`home.ts`): pinnat, näkyvyys, reitit ja osumat. `rooms.ts` sisältää mallihuoneet.
 - `calibrate.ts` – mittauksen näkymä; nurkat voi merkitä myös käsin
 - `engine/` – yhteinen moottori: näkymä ja valaistus (`stage.ts`, `skin.ts` valaisee ja varjostaa huoneen oikeat pinnat), mallit (`toys.ts`, kaikki yhdellä piirtokutsulla), hahmojen liikkeet (`puppet.ts`), tehosteet, musiikki ja käyttöliittymä. `breach.ts` tekee seiniin reiät ja `yard.ts` linnojen fysiikan (Rapier, ladataan vasta Linnasodassa).
 - `games/` – pelit. Jokaisella on `bot(dt, taito)`, jolla vaikeus on viritetty.
+- `raid/` – kaverin hyökkäys: säännöt ja viestit (`rules.ts`), salattu yhteys (`secret.ts`, `link.ts`), huone pieneksi paketiksi (`room.ts`), talon puoli (`host.ts`, laskee kaiken) ja hyökkääjän nukkekoti (`doll.ts`, `orbit.ts`, `attack.ts`)
 
 3D-mallit syntyvät koodista: `tools/art/build.py` (Blenderin Python-moduuli) kirjoittaa tiedoston `public/home/toys.bin`. Kuvakkeet piirtää `tools/art/icons.mjs` ja kansikuvat kuvataan peleistä työkalulla `tools/art/cards.mjs`. `tools/art/play.html?manual` avaa pelin testille, joka askeltaa kelloa itse.
 

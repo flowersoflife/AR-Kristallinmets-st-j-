@@ -1,7 +1,17 @@
 import * as THREE from 'three';
+import type { P2 } from '../../room/geom';
 import type { Home } from '../scan/home';
 import { GLSL_NOISE } from './skin';
 import type { Toys } from './toys';
+
+/** Pisteen etäisyys seinästä. */
+function gap(home: Home, wall: number, p: P2): number {
+  const a = home.corners[wall];
+  const b = home.corners[(wall + 1) % home.walls];
+  const l2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / l2));
+  return Math.hypot(p.x - a.x - (b.x - a.x) * t, p.z - a.z - (b.z - a.z) * t);
+}
 
 /** Talvinen maisema seinien takana: revontulet, tähdet, metsänraja ja hanki. Näkyy vain reikien läpi. */
 export class Outside {
@@ -63,8 +73,10 @@ void main(){
     );
     dome.renderOrder = -32;
     const { w, d } = home.size;
+    // Ylhäältä katsottuna hanki jatkuu taivaankannen reunaan asti.
+    const span = dim < 1 ? 50 : 26;
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 26, 1, 1).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(span, span, 1, 1).rotateX(-Math.PI / 2),
       new THREE.ShaderMaterial({
         toneMapped: false,
         uniforms: this.u,
@@ -81,6 +93,7 @@ void main(){
   c *= 0.62 + 0.38 * smoothstep(12.0, 3.0, r);
   c += step(0.992, h13(floor(vec3(vP.xz * 70.0, uT * 0.8)))) * 0.35;
   c = mix(c, vec3(0.16, 0.25, 0.47), smoothstep(6.0, 12.5, r));
+  c = mix(c, vec3(0.05, 0.09, 0.18), smoothstep(13.0, 22.0, r));
   gl_FragColor = vec4(c, 1.0);
 }`,
       }),
@@ -100,8 +113,10 @@ void main(){
       for (let u = 0.3 + (run % 0.7); u < l; u += 0.95) {
         const s = Math.sin(run * 12.9 + u * 7.7) * 43758.5;
         const r = s - Math.floor(s);
-        const far = 1.1 + r * 2.4;
+        const far = (dim < 1 ? 1.7 : 1.1) + r * 2.4;
         const p = home.wallPoint(i, u, 0, -far);
+        // Ulkoa katsottuna kuusi ei saa peittää murtokohtia, ei myöskään L-huoneen sisänurkassa.
+        if (dim < 1 && home.walls > 0 && Array.from({ length: home.walls }, (_, k) => gap(home, k, p)).some((d) => d < 1.55)) continue;
         const size = 0.55 + 0.5 * ((r * 7.3) % 1);
         const id = toys.add(r < 0.55 ? 'kuusi' : r < 0.88 ? 'kuusi2' : 'kivi1');
         toys.set(id, m.compose(new THREE.Vector3(p.x, -0.03, p.z), q.setFromAxisAngle(up, r * 30), new THREE.Vector3(size, size * (0.9 + r * 0.4), size)));

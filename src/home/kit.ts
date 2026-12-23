@@ -178,6 +178,8 @@ export class Shell {
   /** Aula, jossa odotetaan toisen puhelimen pelaajaa. new = koodi vaihdetaan. */
   async lobby(g: GameDef, host: RaidHost): Promise<'go' | 'back' | 'new' | null> {
     const { ui } = this;
+    // Ohjeet luetaan ennen odotusta, jotta kaveri ei joudu odottamaan lukijaa.
+    if (!load(g.id).seen && !(await this.how(g))) return null;
     ui.accent(g.accent);
     const again = host.met;
     let tick = 0;

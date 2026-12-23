@@ -19,6 +19,8 @@ import { DOOR_STATES, type GuestMsg, type HostMsg, type HouseMsg, KIND_LIST, MOB
 /** Hahmot ovat nukkekodissa hieman todellista isompia, jotta ne erottuvat puhelimen ruudulta. */
 const BIG = 2.05;
 const RAID_MOOD: Mood = { dark: 0.27, night: '#101c46', sun: 1.25, sunColor: '#b9ccff', env: 0.4, shadow: 0.5 };
+/** Jättiläinen seisoo talon takana ja kurkistaa seinän yli. */
+const GIANT = 2.7;
 const DOOR_W = 0.5;
 const DOOR_H = 0.56;
 const G = 3.2;
@@ -200,6 +202,9 @@ class Attack {
     this.hereAt = 0;
   }
 
+  private get orbit(): OrbitDriver | null {
+    return this.st.driver instanceof OrbitDriver ? this.st.driver : null;
+  }
   private point(e: number, y = 0.28, inward = 0): P3 {
     const [w, u, v0] = this.msg.e[e];
     return this.home.wallPoint(w, u / 100, v0 / 100 + y, inward);
@@ -319,11 +324,18 @@ class Attack {
   private readGiant(s: Snap): void {
     const { st, snd } = this;
     if (s.b && !this.giant) {
-      this.giant = { p: new Puppet(st.toys, 'peikko', '#7fa0b8', 1.75), hand: new Rig(st.toys, 'koura', '#7fa0b8', 0.7), reach: 0, t: 0 };
+      this.giant = { p: new Puppet(st.toys, 'peikko', '#7fa0b8', GIANT), hand: new Rig(st.toys, 'koura', '#7fa0b8', 0.7), reach: 0, t: 0 };
       this.giant.hand.visible = false;
       this.giantUsed = true;
       snd.sfx('roar');
+      // Jättiläinen näkyy parhaiten, kun sen seinä on kuvan takaosassa.
+      const q = this.holes[s.b[0]];
+      if (q) {
+        const n = this.home.wallNormal(q.wall);
+        this.orbit?.face(Math.atan2(n.x, n.z) + 0.24);
+      }
     } else if (!s.b && this.giant) {
+      this.orbit?.back();
       bursts.dust(st.fx, this.giant.p.pos, 2.5);
       this.giant.p.remove();
       this.giant.hand.remove();
@@ -427,7 +439,6 @@ class Attack {
       if (wait > 0) return no(`Jättiläinen herää ${wait} sekunnin päästä.`);
       if (s.pw < RAID.giant) return no(`Jättiläinen vaatii ${RAID.giant} voimaa.`);
       this.giantArmed = !this.giantArmed;
-      if (this.giantArmed) ui.say('Napauta seinää, jonka takaa jättiläinen kurottaa sisään.', 6, 'silma');
       return;
     }
     const k = +id.slice(1);
@@ -484,7 +495,7 @@ class Attack {
     if (!s || this.over !== null) return;
     const left = s.c / 10;
     const prep = left - RAID.time;
-    ui.chip('hp', 'heart', s.hp, { color: '#ff8a3a', label: 'liesi', hot: s.hp <= 5 });
+    ui.chip('hp', '@liesi', s.hp, { hot: s.hp <= 5 });
     ui.chip('clock', 'clock', prep > 0 ? `Alkaa ${Math.ceil(prep)}` : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, { color: '#8fd0ff', hot: prep <= 0 && left < 20 });
     ui.chip('pw', 'spark', s.pw, { color: '#c79aff', bar: s.pw / RAID.max });
     SQUADS.forEach((q, i) => ui.tool(`s${i}`, { can: s.pw >= q.cost && s.p === 'fight' }));
@@ -495,6 +506,10 @@ class Attack {
   private teach(): void {
     const { ui, st } = this;
     if (this.over !== null || !this.snap) return;
+    if (this.giantArmed) {
+      ui.say('Napauta seinää, jonka takaa jättiläinen kurottaa sisään.', 0.6, 'silma');
+      return;
+    }
     const go = (n: number) => {
       this.step = n;
       this.stepT = 0;
@@ -711,10 +726,11 @@ class Attack {
     const { st, home } = this;
     g.t += dt;
     const n = home.wallNormal(q.wall);
-    const at = home.wallPoint(q.wall, q.u, 0, -0.95);
+    const at = home.wallPoint(q.wall, q.u, 0, -0.3 - 0.62 * GIANT);
     g.p.put({ ...at, y: 0 }, Math.atan2(n.x, n.z));
     g.p.mode = b[4] === 4 ? 'stun' : 'idle';
-    if (b[4] === 2 && !g.p.acting) g.p.play('hit');
+    // Pää kumartuu katsomaan taloon. Lyöntiliike veisi kädet seinän läpi, joten vartalo pysyy paikallaan.
+    g.p.headPitch = 0.3 + 0.2 * g.reach;
     g.p.update(dt);
     g.reach += (b[2] / 100 - g.reach) * Math.min(1, dt * 8);
     g.hand.visible = g.reach > 0.03;
@@ -725,7 +741,7 @@ class Attack {
     g.hand.yaw = Math.atan2(dx, dz);
     g.hand.pitch = 0.1 + 0.25 * g.reach;
     g.hand.write();
-    st.fx.bar({ x: at.x, y: 2.05, z: at.z }, 0.7, b[3] / 100, '#ff5a4a', 0.035);
+    st.fx.bar(home.wallPoint(q.wall, q.u, home.height * 0.62, 0.1), 0.8, b[3] / 100, '#ff5a4a', 0.045);
   }
   private drawHearth(dt: number): void {
     const { st } = this;

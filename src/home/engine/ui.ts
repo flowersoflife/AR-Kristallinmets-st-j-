@@ -98,6 +98,7 @@ export class Ui {
   private top = 0;
   private low = innerHeight;
   private areaT = 0;
+  private slip = 0;
   onTool: ((id: string) => void) | null = null;
   onTap: (() => void) | null = null;
 
@@ -300,8 +301,12 @@ export class Ui {
     const now = performance.now();
     if (now > this.areaT) {
       this.areaT = now + 250;
+      // Mittarit voivat rivittyä kapealla ruudulla: ohjekupla väistää niiden alle.
+      const stats = this.stats.getBoundingClientRect().bottom;
+      this.slip = Math.max(0, Math.round(stats + 9 - (this.tip.offsetTop - this.slip)));
+      this.tip.style.marginTop = this.slip ? `${this.slip}px` : '';
       const tip = this.tip.classList.contains('on') ? this.tip.getBoundingClientRect().bottom : 0;
-      this.top = Math.max(8, this.stats.getBoundingClientRect().bottom, tip);
+      this.top = Math.max(8, stats, tip);
       const dock = this.dock.childElementCount ? this.dock.getBoundingClientRect().top : innerHeight;
       const extra = this.extra.childElementCount ? this.extra.getBoundingClientRect().top : innerHeight;
       this.low = Math.min(innerHeight - 8, dock || innerHeight, extra || innerHeight);

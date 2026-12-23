@@ -172,3 +172,12 @@ dialog.g-sheet { width: min(100vw, 480px); max-width: none; margin: auto auto 0;
 .g-field select { display: block; width: 100%; margin-top: 5px; padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.22); background: #1a2344; color: #fff; font-size: 1rem; }
 .g-field small { display: block; margin-top: 6px; line-height: 1.4; }
 .g-field a { color: var(--accent); }
+/* Kaverin hyökkäys: koodikenttä ja kutsu */
+.g-fields:has(.g-code) { grid-template-columns: 1fr; }
+.g-field .g-code { padding: 9px 12px; font: 700 1.9rem/1.2 ui-monospace, 'Roboto Mono', monospace; letter-spacing: .34em; text-indent: .34em; text-align: center; text-transform: uppercase; }
+.g-code::placeholder { color: rgba(255,255,255,.24); }
+.g-code:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.g-invite { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 14px; margin: 14px 0 10px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.07); }
+.g-invite b { font: 700 1.5rem/1 ui-monospace, 'Roboto Mono', monospace; letter-spacing: .12em; color: var(--accent); }
+.g-invite button { min-height: 46px; padding: 0 12px; border-radius: 12px; background: var(--accent); color: #07101f; font-weight: 700; }
+.g-invite small { grid-column: 1 / -1; font-size: .84rem; line-height: 1.4; color: #b9c4dd; overflow-wrap: anywhere; }

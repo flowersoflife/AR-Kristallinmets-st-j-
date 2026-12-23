@@ -205,7 +205,13 @@
   .hk-games { width: min(100%, 860px); grid-template-columns: repeat(3, 1fr); }
   .hk-game { min-height: 150px; }
   .hk-tip { top: calc(env(safe-area-inset-top) + 66px); }
-  .hk-extra { bottom: calc(env(safe-area-inset-bottom) + 134px); }
+  /* Matalalla ruudulla kortit ovat pienempiä, jotta huone jää näkyviin. */
+  .hk-dock { bottom: calc(env(safe-area-inset-bottom) + 19px); gap: 8px; }
+  .hk-tool { flex-basis: 74px; height: 62px; padding-bottom: 13px; border-radius: 15px; }
+  .hk-tool .hk-pic { top: 10px; width: 54px; }
+  .hk-tool span { font-size: .8rem; }
+  .hk-tool em { bottom: -11px; font-size: .84rem; }
+  .hk-extra { bottom: calc(env(safe-area-inset-bottom) + 96px); }
 }
 @media (min-width: 700px) {
   .hk-games { width: min(100%, 820px); grid-template-columns: repeat(3, 1fr); }

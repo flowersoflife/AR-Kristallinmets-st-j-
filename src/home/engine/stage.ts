@@ -203,9 +203,10 @@ export class Stage {
   /** Tekniset tiedot taukovalikkoon: niistä näkee vian syyn yhdestä kuvakaappauksesta. */
   get tech(): string {
     const n = this.home?.surfaces.length ?? 0;
-    return [`${Math.round(this.rate)} kuvaa/s`, `${n} pintaa`, this.driver.tech, `versio ${__BUILD__.replace(/-/g, '\u2011')}`].filter(Boolean).join(' · ');
+    return [`${Math.round(this.rate)} kuvaa/s`, `${n} pintaa`, this.driver.tech, `versio ${__BUILD__.replace(/-/g, '\u2011')}`, this.fault && `vika: ${this.fault}`].filter(Boolean).join(' · ');
   }
   private rate = 30;
+  private fault = '';
 
   tick(dt: number): void {
     this.time += dt;
@@ -232,7 +233,14 @@ export class Stage {
     this.fx.begin(this.time);
     this.wanted.length = 0;
     this.lampId = 0;
-    this.onFrame?.(dt);
+    try {
+      this.onFrame?.(dt);
+    } catch (e) {
+      // Yksittäinen vika ei saa pysäyttää peliä: ruutu piirretään silti, ja syy näkyy taukovalikon tiedoissa.
+      const text = String((e as Error).message ?? e).slice(0, 70);
+      if (text !== this.fault) console.error(e);
+      this.fault = text;
+    }
     this.fx.update(dt * this.speed);
     this.wanted.sort((a, b) => b.score - a.score);
     this.lamps.forEach((l, i) => {

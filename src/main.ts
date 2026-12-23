@@ -669,6 +669,8 @@ const menu = new GameMenu({
 });
 if (params.get('peli')) menu.hide();
 else if (params.has('pallot')) menu.openBoltSheet((params.get('pallot') ?? '').toUpperCase(), '', params.has('merkit') ? Number(params.get('merkit')) : undefined);
+else if (params.has('hyokkaa')) menu.openRaidSheet(params.get('hyokkaa') ?? '');
+else if (params.has('puolusta')) void menu.openHomeSheet('liesi', '', true);
 else if (params.has('koti')) void menu.openHomeSheet(params.get('koti') ?? '');
 else if (params.has('seinat')) void menu.openRoomSheet();
 else if (params.has('poyta')) void menu.openTableSheet(TABLE_GAMES.find((g) => g.id === params.get('poyta')) ?? TABLE_GAMES[0]);

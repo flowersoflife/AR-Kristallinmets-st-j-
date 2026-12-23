@@ -38,9 +38,10 @@ export const playRaid = (code: string): Promise<void> => raid(code, preloadHome(
 
 /**
  * Sisäpelit alusta loppuun: kalibrointi, valikko ja pelit samassa istunnossa. Kutsuttava suoraan napin
- * painalluksesta, koska AR-istunto pyydetään ennen ensimmäistä odotusta. start = suoraan tämän pelin tasovalikkoon.
+ * painalluksesta, koska AR-istunto pyydetään ennen ensimmäistä odotusta. start = suoraan tämän pelin tasovalikkoon,
+ * net = suoraan aulaan odottamaan hyökkäävää kaveria.
  */
-export async function playHome(mode: 'xr' | 'free', start?: string): Promise<void> {
+export async function playHome(mode: 'xr' | 'free', start?: string, net = false): Promise<void> {
   const ui = new Ui();
   const snd = new Orchestra();
   snd.start();
@@ -160,7 +161,8 @@ export async function playHome(mode: 'xr' | 'free', start?: string): Promise<voi
         scene.dispose();
         continue;
       }
-      let pick = await shell.levels(g);
+      let pick = net && g.net ? { level: 0, duo: true, net: true } : await shell.levels(g);
+      net = false;
       if (!pick) {
         scene.dispose();
         return;

@@ -10,3 +10,21 @@ export const HOME_INFO = {
   ],
   accent: '#ffc23d',
 };
+
+/** Kaverin hyökkäys: toinen puolustaa oikeaa huonettaan, toinen hyökkää omalta puhelimeltaan. */
+export const RAID_INFO = {
+  id: 'raid',
+  title: 'Hyökkää kaverin taloon',
+  tagline: 'Hänen oikea huoneensa on sinun nukkekotisi. Murra seinä!',
+  how: [
+    'Kaverisi puolustaa kotonaan: hän avaa pelin, mittaa huoneensa ja näkee hiidet omilla lattioillaan.',
+    'Sinä näet hänen huoneensa nukkekotina, jota voit kiertää. Napauta seinää, niin siihen murtuu reikä.',
+    'Lähetä joukot sisään sieltä, minne hän ei katso. Aikaa on kolme minuuttia.',
+  ],
+  defend: [
+    'Lähetä kaverille kutsu. Hän hyökkää omalta puhelimeltaan, missä tahansa hän onkin.',
+    'Mittaa huoneesi. Sen muoto näkyy kaverille nukkekotina, ja hän näkee myös, missä seisot ja mihin katsot.',
+    'Pidä kotiliesi palamassa kolme minuuttia: heitä lumipalloja, sijoita tonttuja ja muuraa reiät umpeen.',
+  ],
+  accent: '#b48cff',
+};

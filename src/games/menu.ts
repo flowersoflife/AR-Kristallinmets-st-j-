@@ -1,7 +1,8 @@
 import { GAMES, type LaunchContext, playGame } from './index';
 import type { GameInfo } from './stage';
 import { chromeLink, isSamsungBrowser } from '../room/browser';
-import { HOME_INFO } from '../home/info';
+import { HOME_INFO, RAID_INFO } from '../home/info';
+import { CODE_LENGTH, cleanCode, inviteUrl, myCode } from '../home/raid/secret';
 import { ROOM_INFO } from '../room/info';
 import { BOLT_INFO } from '../bolt/info';
 import { newGameCode } from '../duel/rules';
@@ -44,7 +45,9 @@ export class GameMenu {
     const table = h('div', 'g-cards');
     for (const g of TABLE_GAMES) table.append(this.card(g, () => void this.openTableSheet(g)));
     const versus = h('div', 'g-cards');
-    versus.append(this.card(BOLT_INFO, () => this.openBoltSheet()));
+    const raid = this.card(RAID_INFO, () => this.openRaidSheet());
+    raid.classList.add('wide');
+    versus.append(raid, this.card(BOLT_INFO, () => this.openBoltSheet()));
     const old = h('div', 'g-classics');
     for (const c of ctx.classics) {
       const b = h('button', 'secondary');
@@ -195,13 +198,16 @@ export class GameMenu {
     manual.addEventListener('click', () => void run('gyro'));
   }
 
-  /** Sisäpelikokoelman aloitus: huone mitataan AR:llä tai pelataan mallihuoneessa. start = suoraan yhteen peliin. */
-  async openHomeSheet(start = '', error = ''): Promise<void> {
+  /**
+   * Sisäpelikokoelman aloitus: huone mitataan AR:llä tai pelataan mallihuoneessa. start = suoraan yhteen peliin,
+   * net = suoraan odottamaan hyökkäävää kaveria.
+   */
+  async openHomeSheet(start = '', error = '', net = false): Promise<void> {
     const s = this.sheet;
     clearInterval(this.gpsTimer);
-    s.style.setProperty('--accent', HOME_INFO.accent);
+    s.style.setProperty('--accent', net ? RAID_INFO.accent : HOME_INFO.accent);
     const how = h('ol');
-    HOME_INFO.how.forEach((t) => how.append(h('li', '', t)));
+    (net ? RAID_INFO.defend : HOME_INFO.how).forEach((t) => how.append(h('li', '', t)));
     const status = h('p', 'g-gps', 'Ladataan pelejä…');
     const auto = h('button', '', 'Mittaa huone') as HTMLButtonElement;
     const model = h('button', 'secondary', 'Kokeile mallihuoneessa') as HTMLButtonElement;
@@ -210,7 +216,8 @@ export class GameMenu {
     auto.disabled = model.disabled = true;
     const row = h('div', 'buttons');
     row.append(model, auto);
-    s.replaceChildren(close, h('h2', '', HOME_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), status, row, h('p', 'g-note', 'Raivaa lattialle hieman tilaa ja sytytä valot: puhelin näkee huoneen paremmin. Liiku rauhallisesti ja katso myös eteesi.'));
+    const note = 'Raivaa lattialle hieman tilaa ja sytytä valot: puhelin näkee huoneen paremmin. Liiku rauhallisesti ja katso myös eteesi.';
+    s.replaceChildren(close, h('h2', '', net ? 'Puolusta taloasi' : HOME_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), ...(net ? [this.invite()] : []), status, row, h('p', 'g-note', net ? `Huoneen muoto lähtee kaverille salattuna, eikä kamerakuva lähde puhelimesta. ${note}` : note));
     if (!s.open) s.showModal();
     // Koodi ja mallit ladataan etukäteen, koska AR pitää käynnistää heti napin painalluksesta.
     let home: typeof import('../home');
@@ -233,7 +240,7 @@ export class GameMenu {
     if (!ok) model.className = '';
     if (/Android/i.test(navigator.userAgent) && (isSamsungBrowser() || error)) {
       const chrome = h('button', '', 'Avaa Chromessa');
-      chrome.addEventListener('click', () => (location.href = chromeLink(location.href, 'koti', start)));
+      chrome.addEventListener('click', () => (location.href = net ? chromeLink(location.href, 'puolusta') : chromeLink(location.href, 'koti', start)));
       row.append(chrome);
       if (isSamsungBrowser()) {
         auto.hidden = true;
@@ -242,7 +249,7 @@ export class GameMenu {
       }
     }
     const run = async (mode: 'xr' | 'free') => {
-      const game = home.playHome(mode, start || undefined);
+      const game = home.playHome(mode, start || undefined, net);
       s.close();
       this.hide();
       this.ctx.onBusy(true);
@@ -256,10 +263,100 @@ export class GameMenu {
         this.ctx.onBusy(false);
         this.show();
       }
-      if (failed) void this.openHomeSheet(start, failed);
+      if (failed) void this.openHomeSheet(start, failed, net);
     };
     auto.addEventListener('click', () => void run('xr'));
     model.addEventListener('click', () => void run('free'));
+  }
+  /** Oman talon koodi ja kutsun lähetys. Kutsu lähtee ennen AR:ää, koska jakovalikko voi sulkea AR-istunnon. */
+  private invite(): HTMLElement {
+    const box = h('div', 'g-invite');
+    const code = myCode();
+    const send = h('button', '', 'Lähetä kutsu');
+    const said = h('small', '', 'Sama koodi toimii joka kerta. Kaveri voi avata kutsun heti ja odottaa sinua.');
+    box.append(h('b', '', code), send, said);
+    send.addEventListener('click', async () => {
+      const url = inviteUrl(code);
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: RAID_INFO.title, text: 'Hyökkää talooni! Murra reikä huoneeni seinään ja sammuta kotiliesi.', url });
+          said.textContent = 'Kutsu lähti. Aloita nyt alta.';
+        } else {
+          await navigator.clipboard.writeText(url);
+          said.textContent = `Linkki kopioitu: ${url}`;
+        }
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') said.textContent = `Lähetä kaverille tämä linkki: ${url}`;
+      }
+    });
+    return box;
+  }
+
+  /** Kaverin hyökkäys: hyökkääjä kirjoittaa kaverinsa koodin, puolustaja siirtyy oman huoneensa mittaukseen. */
+  openRaidSheet(code = '', error = ''): void {
+    const s = this.sheet;
+    clearInterval(this.gpsTimer);
+    s.style.setProperty('--accent', RAID_INFO.accent);
+    const how = h('ol');
+    RAID_INFO.how.forEach((t) => how.append(h('li', '', t)));
+    const field = h('label', 'g-field', 'Kaverisi koodi');
+    const input = h('input', 'g-code') as HTMLInputElement;
+    input.value = cleanCode(code);
+    input.placeholder = '_'.repeat(CODE_LENGTH);
+    input.autocomplete = 'off';
+    input.autocapitalize = 'characters';
+    input.spellcheck = false;
+    input.addEventListener('input', () => (input.value = cleanCode(input.value)));
+    field.append(input);
+    const fields = h('div', 'g-fields');
+    fields.append(field);
+    const note = h('p', 'g-note', 'Koodi on kaverisi kutsussa. Tämä puoli toimii kaikilla puhelimilla ja tietokoneella, eikä se käytä kameraa.');
+    const defend = h('button', 'secondary', 'Puolusta omaa taloa');
+    const go = h('button', '', 'Hyökkää') as HTMLButtonElement;
+    const close = h('button', 'g-round g-close', '✕');
+    close.addEventListener('click', () => s.close());
+    const row = h('div', 'buttons');
+    row.append(defend, go);
+    s.replaceChildren(close, h('h2', '', RAID_INFO.title), how, ...(error ? [h('p', 'g-error', error)] : []), fields, row, note);
+    if (!s.open) s.showModal();
+    // Koodi ja mallit ladataan etukäteen, jotta äänet saavat alkaa heti napin painalluksesta.
+    let home: typeof import('../home') | null = null;
+    go.disabled = true;
+    import('../home').then(
+      (m) => {
+        home = m;
+        go.disabled = false;
+        void m.preloadHome().catch(() => {});
+      },
+      () => (note.textContent = 'Peli ei latautunut. Tarkista verkkoyhteys ja avaa tämä uudelleen.'),
+    );
+    defend.addEventListener('click', () => void this.openHomeSheet('liesi', '', true));
+    const run = async () => {
+      if (!home) return;
+      if (input.value.length !== CODE_LENGTH) {
+        note.textContent = `Koodissa on ${CODE_LENGTH} kirjainta. Kaverisi näkee sen omassa pelissään.`;
+        input.focus();
+        return;
+      }
+      const wanted = input.value;
+      const game = home.playRaid(wanted);
+      s.close();
+      this.hide();
+      this.ctx.onBusy(true);
+      let failed = '';
+      try {
+        await game;
+      } catch (e) {
+        console.error(e);
+        failed = `Peli ei käynnistynyt: ${(e as Error).message}.`;
+      } finally {
+        this.ctx.onBusy(false);
+        this.show();
+      }
+      if (failed) this.openRaidSheet(wanted, failed);
+    };
+    go.addEventListener('click', () => void run());
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && void run());
   }
 
   /** Pöytäpelin aloitus: pöytä tunnistetaan, tai lauta asetetaan käsin paikallaan istuen. */
