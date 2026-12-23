@@ -44,7 +44,7 @@ interface LevelInfo {
   beams?: boolean;
 }
 const LEVELS: LevelInfo[] = [
-  { name: 'Ensimmäinen kukka', goal: 'Peitä huoneesta enemmän kuin Halla', time: 110, pace: 7, wit: 0.2, pay: 0.55, start: 60, kinds: ['kukka'], powers: [] },
+  { name: 'Ensikukka', goal: 'Peitä huoneesta enemmän kuin Halla', time: 110, pace: 7, wit: 0.2, pay: 0.55, start: 60, kinds: ['kukka'], powers: [] },
   { name: 'Auringonsäteet', goal: 'Valtaa valoläikät ennen Hallaa', time: 140, pace: 4.6, wit: 0.45, pay: 0.8, start: 60, kinds: ['kukka', 'kulta'], powers: ['sade'], beams: true },
   { name: 'Jäätyneet tontut', goal: 'Sulata kaikki tontut ennen kuin aika loppuu', time: 180, pace: 5.4, wit: 0.4, pay: 0.62, start: 90, kinds: ['kukka', 'kulta', 'liekki'], powers: ['aurinko'], fort: 5, folk: 5 },
   { name: 'Hallayö', goal: 'Halla on oppinut ampumaan. Pidä yli puolet huoneesta', time: 160, pace: 3.4, wit: 0.75, pay: 0.97, start: 70, kinds: ['kukka', 'kulta', 'liekki'], powers: ['aurinko', 'sade'], beams: true },

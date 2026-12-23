@@ -130,6 +130,8 @@ interface Held {
   rot: THREE.Euler;
   off: THREE.Vector3;
   name: string;
+  /** Jousen nuoli, joka näkyy jännityksen ajan. */
+  nock?: number;
 }
 
 /** Kaksijalkainen hahmo: kävely, iskut, heitot, riemu ja kaatuminen koodilla animoituina. */
@@ -165,12 +167,13 @@ export class Puppet extends Rig {
   /** Antaa esineen käteen. */
   hold(name: string, arm: 'L' | 'R' = 'R', size = 1, rot = new THREE.Euler(), off = new THREE.Vector3(), tint?: THREE.ColorRepresentation): void {
     this.drop(arm);
-    this.held.push({ id: this.toys.add(name, tint ?? this.tint), arm, size, rot, off, name });
+    this.held.push({ id: this.toys.add(name, tint ?? this.tint), arm, size, rot, off, name, nock: name === 'bow' ? this.toys.add('arrow', tint ?? this.tint) : undefined });
   }
   drop(arm?: 'L' | 'R'): void {
     this.held = this.held.filter((h) => {
       if (arm && h.arm !== arm) return true;
       this.toys.remove(h.id);
+      if (h.nock !== undefined) this.toys.remove(h.nock);
       return false;
     });
   }
@@ -324,6 +327,7 @@ export class Puppet extends Rig {
         }
         case 'shoot': {
           const pull = ease(k / 0.5) * (1 - ease((k - 0.62) / 0.08));
+          this.draw = k < 0.63 ? Math.max(0.01, pull) : 0;
           const hold = 1 - ease((k - 0.75) / 0.25);
           aL.want.set(-1.5 * hold, 0.15, 0.1);
           aR.want.set(-1.45 * hold, 0.35 - 0.7 * pull, -0.1);
@@ -382,7 +386,10 @@ export class Puppet extends Rig {
         this.act = null;
         this.jump = 0;
       }
-    } else this.jump *= Math.exp(-d * 14);
+    } else {
+      this.jump *= Math.exp(-d * 14);
+      this.draw = 0;
+    }
     // Hattu ja pää laahaavat liikkeen perässä.
     const vy = (this.yaw - this.lastYaw) / Math.max(d, 1e-3);
     this.lastYaw = this.yaw;
@@ -405,14 +412,23 @@ export class Puppet extends Rig {
       const arm = h.arm === 'L' ? aL : aR;
       const at = HAND[this.model] ?? HAND.tonttu;
       const side = h.arm === 'L' ? 1 : -1;
-      _m.compose(_p.set(at[0] * side + h.off.x * side, at[1] + h.off.y, at[2] + h.off.z), _q.setFromEuler(h.rot), _s.setScalar(h.size));
+      _e.copy(h.rot);
+      // Jousi pysyy pystyssä, kun käsi nousee tähtäämään.
+      if (h.nock !== undefined) _e.x += 0.9 * Math.max(0, Math.min(1, -arm.rot.x / 1.5));
+      _m.compose(_p.set(at[0] * side + h.off.x * side, at[1] + h.off.y, at[2] + h.off.z), _q.setFromEuler(_e), _s.setScalar(h.size));
       if (this.visible) this.toys.set(h.id, _m.premultiply(arm.m));
       else this.toys.hide(h.id);
+      if (h.nock === undefined) continue;
+      if (this.visible && this.draw > 0) this.toys.set(h.nock, _m.compose(_p.set(at[0] * side, at[1] + h.off.y - 0.1 + 0.2 * this.draw, at[2] + h.off.z), _q.setFromEuler(_e.set(Math.PI / 2, 0, 0)), _s.setScalar(h.size * 1.1)).premultiply(arm.m));
+      else this.toys.hide(h.nock);
     }
     this.flashK = Math.max(0, this.flashK - dt * 5);
     const ids = (f: (id: number) => void) => {
       for (const x of this.joints) f(x.id);
-      for (const h of this.held) f(h.id);
+      for (const h of this.held) {
+        f(h.id);
+        if (h.nock !== undefined) f(h.nock);
+      }
     };
     if (this.dissolve > 0) ids((id) => this.toys.look(id, Look.Dissolve, this.dissolve));
     else if (this.ghost !== null) ids((id) => this.toys.look(id, Look.Ghost, this.ghost!));
@@ -421,6 +437,8 @@ export class Puppet extends Rig {
     else ids((id) => this.toys.look(id, Look.Plain, 0));
   }
   private jump = 0;
+  /** Jousen jännitys 0–1. */
+  private draw = 0;
 
   /** Käden paikka huoneessa (heitot, nuolet). */
   hand(arm: 'L' | 'R' = 'R', out = new THREE.Vector3()): THREE.Vector3 {
@@ -434,6 +452,13 @@ export class Puppet extends Rig {
       this.face = face;
       this.yaw = face;
       this.lastYaw = face;
+    }
+  }
+  override look(l: Look, k = 0): void {
+    super.look(l, k);
+    for (const h of this.held) {
+      this.toys.look(h.id, l, k);
+      if (h.nock !== undefined) this.toys.look(h.nock, l, k);
     }
   }
   override remove(): void {

@@ -2,7 +2,16 @@
 const bow = { name: 'bow', arm: 'L', size: 1.05, rot: [0.4, 0, 0], off: [0, 0.02, 0.05] };
 const one = (model, o = {}) => ({ items: [{ model, ...o }], el: o.el });
 const who = (model, tint, o = {}) => ({ items: [{ kind: 'puppet', model, tint, yaw: 0.4, ...o }], el: 0.12 });
+/** Palkinnot: kultainen patsas jalustallaan (src/home/trophies.ts). */
+const gold = [6, 0.9];
+const prize = (it, o = {}) => ({ items: [{ model: 'jalusta', yaw: 0.35 }, { at: [0, 0.268, 0], tint: '#d0d0d0', look: gold, ...it }], el: 0.16, ...o });
 export const ICONS = {
+  patsas_liesi: prize({ kind: 'puppet', model: 'tonttu', size: 0.95, hold: [bow], act: 'shoot', len: 1, t: 0.52, yaw: 1.1 }),
+  patsas_hyllyt: prize({ model: 'mylly', size: 0.86, yaw: 0.6, joints: { blades: { rot: [0, 0, 0.4] } } }),
+  patsas_kevat: prize({ model: 'kukka3', size: 0.95, yaw: 0.4 }),
+  patsas_linna: prize({ model: 'heitin', size: 0.82, yaw: 1, joints: { arm: { rot: [-0.55, 0, 0] } } }),
+  patsas_valo: prize({ model: 'prisma', size: 1.5, yaw: 0.4, tint: '#ffcf5a', keep: ['gem'] }),
+  patsas_hiiri: prize({ kind: 'cat', model: 'kissa', size: 1.02, at: [-0.04, 0.268, -0.05], yaw: 0.7, mode: 'sit' }),
   tonttu: who('tonttu', '#d8372b', { act: 'wave', t: 0.45 }),
   tytto: who('tytto', '#2f7fd6', { act: 'wave', t: 0.45 }),
   jousi: who('tonttu', '#d8372b', { hold: [bow], act: 'shoot', len: 0.9, t: 0.4, yaw: 0.75 }),

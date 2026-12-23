@@ -41,6 +41,8 @@ export const MOODS = {
   day: { dark: 0.06, night: '#141a30', sun: 2.5, sunColor: '#fff0dc', env: 0.62, shadow: 0.46 },
   dusk: { dark: 0.34, night: '#1b1838', sun: 1.7, sunColor: '#ffd2a6', env: 0.44, shadow: 0.5 },
   night: { dark: 0.6, night: '#0e1838', sun: 0.95, sunColor: '#a9c4ff', env: 0.3, shadow: 0.55 },
+  /** Palkintohylly: hämärä huone, jossa metalli kiiltää. */
+  show: { dark: 0.5, night: '#1c1230', sun: 1.5, sunColor: '#ffdcae', env: 0.95, shadow: 0.5 },
 } satisfies Record<string, Mood>;
 
 const LAMPS = 4;
@@ -73,6 +75,8 @@ export interface Driver {
   readonly tech?: string;
   /** Katsekulman kääntö ja kävely ilman AR:ää. */
   look?(dx: number, dy: number): void;
+  /** Kävelee katsomaan pistettä suunnasta yaw (ilman AR:ää). */
+  visit?(p: P3, yaw: number, away: number): void;
   dispose(): Promise<void>;
 }
 

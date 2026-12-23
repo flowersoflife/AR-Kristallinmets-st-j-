@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RoomModel } from '../scan/rooms';
 import { buildModelRoom } from './model';
+import type { P3 } from '../../room/geom';
 import type { Driver } from './stage';
 
 const EYE = 1.5;
@@ -82,14 +83,30 @@ export class FreeDriver implements Driver {
   }
   private fixedY: number | null = null;
 
+  /** Kävelee katsomaan pistettä; oma ohjaus keskeyttää kävelyn. */
+  visit(p: P3, yaw: number, away: number): void {
+    this.trip = { x: p.x + Math.sin(yaw) * away, z: p.z + Math.cos(yaw) * away, yaw, pitch: Math.atan2(p.y - EYE, away) };
+  }
+  private trip: { x: number; z: number; yaw: number; pitch: number } | null = null;
+
   look(dx: number, dy: number): void {
     const k = 0.0042;
+    this.trip = null;
     this.yaw += dx * k;
     this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch + dy * k));
   }
   private place(dt: number): void {
     const f = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0) - this.stick.y;
     const s = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0) + this.stick.x;
+    if (f || s) this.trip = null;
+    if (this.trip) {
+      const q = this.trip;
+      const k = 1 - Math.exp(-dt * 3.2);
+      this.pos.x += (q.x - this.pos.x) * k;
+      this.pos.z += (q.z - this.pos.z) * k;
+      this.yaw += (((((q.yaw - this.yaw + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI) * k;
+      this.pitch += (q.pitch - this.pitch) * k;
+    }
     const v = 1.25 * (this.crouch || this.keys.has('ShiftLeft') ? 0.45 : 1);
     const dx = (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) * v * dt;
     const dz = (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) * v * dt;

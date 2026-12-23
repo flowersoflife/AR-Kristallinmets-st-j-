@@ -406,6 +406,37 @@ def crown():
     return {'': Part([(s, 460, 80), (g, 260, 80)])}
 
 
+def star(R, d, c, mat, at=(0, 0, 0), yaw=0):
+    """Viisisakarainen tähti, jonka sakarat viistoutuvat reunoille päin (paksuus d keskellä)."""
+    k = 2 * np.pi / 5
+    inner = R * 0.47
+    tip, dip = np.array([0.0, R]), np.array([inner * np.sin(k / 2), inner * np.cos(k / 2)])
+    e = dip - tip
+    n = np.array([-e[1], e[0]]) / np.hypot(*e)
+    if n @ tip < 0:
+        n = -n
+
+    def dist(P):
+        a, r = np.arctan2(P[:, 0], P[:, 1]), np.hypot(P[:, 0], P[:, 1])
+        t = np.abs((a + k / 2) % k - k / 2)
+        edge = (r * np.sin(t) - tip[0]) * n[0] + (r * np.cos(t) - tip[1]) * n[1]
+        return np.maximum(edge, np.abs(P[:, 2]) - 0.25 * d - 0.75 * d * np.clip(-edge / (R * 0.4), 0, 1)) * 0.6
+    return S(dist, ball(1, c=c, mat=mat).look).rot(0, yaw, 0).move(*at)
+
+
+def plinth():
+    """Palkinnon jalusta: sorvattua tummaa puuta, kultarenkaat ja kolme tähteä etureunassa."""
+    wood = (0.32, 0.0, 0.0, 0.02)
+    b = lathe([(0.32, 0.0), (0.32, 0.035), (0.29, 0.055), (0.268, 0.07), (0.262, 0.2), (0.285, 0.222), (0.285, 0.248), (0.25, 0.262)], c='#4c2618', mat=wood, round=0.008).grain(0.2, 9)
+    ring_ = torus(0.322, 0.019, (0, 0.021, 0), '#f0c257', 'gold') | torus(0.285, 0.017, (0, 0.238, 0), '#f0c257', 'gold')
+    top = lathe([(0.235, 0.25), (0.235, 0.268)], c='#7a1f2c', mat='cloth', round=0.004)
+    out = {'body': Part([(b, 520, 90, 42), (ring_, 620, 110), (top, 120, 50)])}
+    for i, a in enumerate((-0.52, 0.0, 0.52)):
+        at = (0.272 * np.sin(a), 0.133, 0.272 * np.cos(a))
+        out[f's{i + 1}'] = Part([(star(0.074, 0.03, '#ffc93c', 'gold', at, np.degrees(a)), 60, 44, 12)], at)
+    return out
+
+
 def bomb():
     s = ball(0.11, (0, 0.0, 0), '#3a3f52', (0.25, 0.3, 0, 0)) | lathe([(0.035, 0.09), (0.035, 0.125)], c='#6a727b', mat='metal', round=0.005)
     f = tube(bezier((0, 0.12, 0), (0.0, 0.2, 0.0), (0.07, 0.21, 0.0), 5), [0.012, 0.011, 0.01, 0.01, 0.01], '#e6d3a5', 'cloth')
@@ -457,6 +488,7 @@ def build(pk):
     pk.model('kolo', nest)
     pk.model('lyhty', lantern)
     pk.model('kruunu', crown)
+    pk.model('jalusta', plinth)
     pk.model('pommi', bomb)
     pk.model('jarkale', boulder)
     pk.model('tulipallo', fireball)

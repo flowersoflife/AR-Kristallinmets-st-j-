@@ -5,6 +5,8 @@ import { type Ui, h, icon, pic, stars } from './engine/ui';
 import type { RaidHost } from './raid/host';
 import { inviteUrl } from './raid/secret';
 import type { Home } from './scan/home';
+import { missing, prizeName, tierOf } from './prizes';
+import type { Trophies } from './trophies';
 
 export interface Level {
   name: string;
@@ -121,7 +123,7 @@ export class Shell {
   }
 
   /** Pelivalikko. rooms: mallihuoneen vaihto, kun AR:ää ei ole. */
-  hub(games: GameDef[], extra: { label: string; icon: string; id: string }[]): Promise<string | null> {
+  hub(games: GameDef[], extra: { label: string; icon: string; id: string; hot?: boolean }[]): Promise<string | null> {
     const { ui } = this;
     ui.accent('#e0452f');
     this.snd.play(TUNES.hub);
@@ -136,9 +138,31 @@ export class Shell {
         return b;
       });
       const all = games.reduce((s, g) => s + total(g.id), 0);
-      const row = h('div.hk-row', ...extra.map((x) => this.btn(x.label, 'soft.small', () => pick(x.id), x.icon)));
+      const row = h('div.hk-row', ...extra.map((x) => this.btn(x.label, x.hot ? 'small.hot' : 'soft.small', () => pick(x.id), x.icon)));
       ui.show(h('h1.hk-logo', 'Neljän seinän', h('br'), 'sisällä', h('small', all ? `Tähtiä ${all} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}` : 'Kuusi strategiapeliä, joiden kenttä on oma huoneesi')), h('div.hk-games', ...cards), row);
     }, this.closed);
+  }
+  /** Palkintohylly: valikko väistyy, ja palkinnot seisovat huoneen omilla pinnoilla. */
+  async shelf(t: Trophies, games: GameDef[]): Promise<true | null> {
+    const { ui, st, snd } = this;
+    ui.hide();
+    ui.clear();
+    st.setMood(MOODS.show);
+    t.show(ui, snd);
+    ui.chip('tahdet', 'star', `${games.reduce((s, g) => s + total(g.id), 0)} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}`, { color: '#ffd75e' });
+    ui.say(st.driver.visit ? 'Palkintosi seisovat huoneen omilla pinnoilla. Napauta patsasta!' : 'Palkintosi seisovat huoneesi omilla pinnoilla. Kävele katsomaan ja napauta patsasta!', 7, 'kruunu');
+    st.driver.visit?.(t.mid, t.list[0]?.at.yaw ?? 0, innerWidth < innerHeight ? 1.75 : 1.2);
+    try {
+      return await choose<true>((pick) => {
+        const back = () => pick(true);
+        ui.corner('close', back);
+        ui.dock.append(this.btn('Takaisin', 'soft.small', back, 'back'));
+      }, this.closed);
+    } finally {
+      t.hide();
+      ui.clear();
+      st.setMood(MOODS.dusk);
+    }
   }
   private card(g: GameDef): HTMLImageElement {
     const i = document.createElement('img');
@@ -182,12 +206,20 @@ export class Shell {
       const panel = h(
         'div.hk-panel',
         h('div.hk-ribbon', g.title),
-        h('p', g.tagline),
+        this.goal(g),
         h('div.hk-levels', ...list),
         h('div.hk-row', this.btn(more ? '' : 'Takaisin', 'soft.small', back, 'back'), more ? this.btn(more, 'accent.small', () => pick({ level: 0, duo: true, net: !!g.net }), 'duo') : null, how),
       );
       ui.show(panel);
     }, this.closed);
+  }
+
+  /** Pelin seuraava palkinto: patsas, jonka metalli paranee tähdillä. */
+  private goal(g: GameDef): HTMLElement {
+    const n = total(g.id);
+    const left = missing(n);
+    const t = tierOf(n) + (left ? 1 : 0);
+    return h(`div.hk-prize.m${t}`, pic(`patsas_${g.id}`), h('span', h('b', prizeName(g.id, t)), h('small', left ? `Palkinto ${left} tähden päässä` : 'Seisoo palkintohyllylläsi')));
   }
 
   /** Aula, jossa odotetaan toisen puhelimen pelaajaa. new = koodi vaihdetaan. */
@@ -331,6 +363,7 @@ export class Shell {
     snd.sfx(r.won ? 'win' : 'lose');
     const score = duo ? 0 : (r.score ?? 0);
     const old = load(g.id).best[level] ?? 0;
+    const tier = tierOf(total(g.id));
     if (!duo) {
       const s = load(g.id);
       s.best[level] = Math.max(old, score);
@@ -347,7 +380,7 @@ export class Shell {
     await new Promise((res) => setTimeout(res, 1300));
     ui.clear();
     if (dare) dare.best[dare.turn] = Math.max(dare.best[dare.turn], score);
-    const out = dare ? await this.duel(g, dare, score) : await this.result(g, level, duo, r, score, old);
+    const out = dare ? await this.duel(g, dare, score) : await this.result(g, level, duo, r, score, old, tierOf(total(g.id)) > tier);
     if (out === 'dare') {
       if (dare) dare.turn = dare.best[0] === dare.best[1] ? (dare.turn ? 0 : 1) : dare.best[0] > dare.best[1] ? 1 : 0;
       else this.dare = { best: [score, 0], turn: 1, ease };
@@ -397,7 +430,7 @@ export class Shell {
     }, this.closed);
   }
 
-  private result(g: GameDef, level: number, duo: boolean, o: Outcome, score: number, old: number): Promise<'menu' | 'again' | 'next' | 'dare' | null> {
+  private result(g: GameDef, level: number, duo: boolean, o: Outcome, score: number, old: number, prize: boolean): Promise<'menu' | 'again' | 'next' | 'dare' | null> {
     const more = !duo && o.won && level + 1 < g.levels.length;
     // Pisteet lasketaan näkyviin tähtien tahdissa.
     const sum = h('b', '0');
@@ -428,6 +461,7 @@ export class Shell {
           duo ? null : h('div.hk-points', sum, 'pistettä', best),
           h('p', o.text),
           o.rows?.length ? h('div.hk-table', ...o.rows.map(([a, b]) => h('div', a, h('b', b)))) : null,
+          prize ? h(`div.hk-prize.new.m${tierOf(total(g.id))}`, pic(`patsas_${g.id}`), h('span', h('small', 'Uusi palkinto hyllyllesi'), h('b', prizeName(g.id, tierOf(total(g.id)))))) : null,
           duo || o.won ? null : h('p.hk-ease', 'Seuraava yritys on hieman helpompi.'),
           h('div.hk-row.big', more ? this.btn('Seuraava taso', '', () => pick('next'), 'next') : this.btn(duo ? 'Uusi erä' : 'Uudestaan', '', () => pick('again'), 'again')),
           h('div.hk-row.two', this.btn('Valikkoon', 'soft.small', () => pick('menu')), duo ? null : this.btn('Haasta kaveri', 'accent.small', () => pick('dare'), 'duo')),

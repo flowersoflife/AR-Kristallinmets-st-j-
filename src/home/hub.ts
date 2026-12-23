@@ -4,6 +4,7 @@ import { Cat, Puppet, Rig } from './engine/puppet';
 import type { Paint } from './engine/skin';
 import type { Stage } from './engine/stage';
 import type { Home, Spot } from './scan/home';
+import { Trophies } from './trophies';
 
 /** Kultainen aalto, joka herättää huoneen kalibroinnin jälkeen. */
 export function wavePaint(): Paint & { set(at: THREE.Vector3, r: number, k: number): void } {
@@ -31,11 +32,12 @@ void paint(vec3 p, vec3 n, float kind, vec2 wuv, inout vec3 add, inout float dar
   };
 }
 
-/** Valikon elävä taustamaisema: talot, tontut ja kissa huonekalujen päällä. */
+/** Valikon elävä taustamaisema: talot, tontut, kissa ja ansaitut palkinnot huonekalujen päällä. */
 export class HubScene {
   private readonly folk: { p: Puppet; at: Spot; t: number }[] = [];
   private readonly rigs: Rig[] = [];
   private cat: Cat | null = null;
+  readonly prizes: Trophies;
   private readonly lamps: { p: THREE.Vector3; c: string }[] = [];
   private t = 0;
   private gone = false;
@@ -51,8 +53,12 @@ export class HubScene {
     const list = [...home.surfaces.filter((p) => p.kind !== 'floor'), home.floor].filter((p) => p.r > 0.08);
     let k = 0;
     const base = reveal ? 0.9 : 0;
+    this.prizes = new Trophies(st, home);
+    const taken = (s: Spot) => this.prizes.list.some((q) => Math.abs(q.at.y - s.y) < 0.05 && Math.hypot(q.at.x - s.x, q.at.z - s.z) < 0.17);
     for (const pl of list) {
-      const spots = home.spots(pl, 0.075, pl.kind === 'floor' ? 5 : 3, 0.12);
+      // Palkintojen pinta jää niille, jotta patsaat erottuvat.
+      if (pl.kind !== 'floor' && this.prizes.list.filter((q) => home.platformAt(q.at.x, q.at.z, q.at.y) === pl).length > 3) continue;
+      const spots = home.spots(pl, 0.075, pl.kind === 'floor' ? 5 : 8, 0.12).filter((s) => !taken(s)).slice(0, pl.kind === 'floor' ? 5 : 3);
       spots.forEach((s, i) => {
         const d = Math.hypot(s.x - st.eye.x, s.z - st.eye.z);
         const at = base + d * 0.55;
@@ -121,6 +127,7 @@ export class HubScene {
       this.cat.visible = t > 2;
       this.cat.update(dt);
     }
+    this.prizes.update(dt);
     if (t > 1.6) for (const l of this.lamps) st.lamp(l.p, l.c, 0.8, 0.9 + 0.1 * Math.sin(this.t * 7 + l.p.x * 9));
     // Harva lumisade tuo syvyyttä.
     if (Math.random() < dt * 14) st.fx.burst({ n: 1, at: { x: st.eye.x + st.gaze.x * 1.4 + (Math.random() - 0.5) * 2.4, y: st.eye.y + 0.7, z: st.eye.z + st.gaze.z * 1.4 + (Math.random() - 0.5) * 2.4 }, dir: { x: 0.2, y: -1, z: 0.1 }, speed: 0.22, spread: 0.1, fig: Fig.Flake, color: '#eaf6ff', size: 0.014, life: 5, drag: 0, spin: 1.5, grow: 1, solid: 0.5 });
@@ -131,6 +138,7 @@ export class HubScene {
     this.folk.forEach((f) => f.p.remove());
     this.rigs.forEach((r) => r.remove());
     this.cat?.remove();
+    this.prizes.dispose();
     this.wave.set(this.st.eye, -1, 0);
   }
 }

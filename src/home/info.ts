@@ -6,7 +6,7 @@ export const HOME_INFO = {
   how: [
     'Kierrä huone kerran puhelin kädessä. Se mittaa lattian, seinät, sohvan ja hyllyt, ja ensi kerralla se tunnistaa huoneen vilkaisusta.',
     'Valitse peli. Viholliset murtautuvat oikeista seinistä läpi, kylät nousevat hyllyille ja kissat vaanivat sohvan takana.',
-    'Kaikki kuusi peliä toimivat samalla mittauksella, ja jokaisessa on omat tasonsa ja tähtensä.',
+    'Kaikki kuusi peliä toimivat samalla mittauksella. Tähdillä ansaitset kultaisia patsaita omalle hyllyllesi.',
   ],
   accent: '#ffc23d',
 };

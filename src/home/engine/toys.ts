@@ -103,6 +103,8 @@ export const enum Look {
   Dissolve = 4,
   /** Valittu tai paikkaa etsivä: sävytetty hologrammi. */
   Ghost = 5,
+  /** Valettu patsas: k = 0,05 tumma kivi (ei vielä ansaittu), 0,2 pronssi, 0,5 hopea, 0,9 kulta. */
+  Metal = 6,
 }
 
 export const toyUniforms = {
@@ -212,10 +214,14 @@ if (look == 4.0) {
   dis = smoothstep(amt + 0.09, amt, d);
 }
 if (look == 3.0) toy = mix(toy, vec3(0.45, 0.72, 0.95) * (0.5 + 0.7 * dot(toy, vec3(0.4))), amt);
+// Patsas: maalin tummat kohdat jäävät valun uurteiksi.
+bool metal = look == 6.0;
+bool rough = metal && amt < 0.1;
+if (metal) toy = (rough ? vec3(0.085, 0.095, 0.16) : amt < 0.35 ? vec3(0.74, 0.3, 0.11) : amt < 0.7 ? vec3(0.8, 0.87, 0.97) : vec3(1.0, 0.56, 0.09)) * mix(0.32, 1.0, smoothstep(0.0, 0.28, dot(toy, vec3(0.3, 0.55, 0.15))));
 diffuseColor.rgb = toy;`,
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(vProps.x, 0.08, 1.0), 0.15, look == 3.0 ? amt * 0.8 : 0.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pat ? 0.0 : vProps.y;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = metal ? (rough ? 0.55 : 0.18) + 0.16 * gr : mix(clamp(vProps.x, 0.08, 1.0), 0.15, look == 3.0 ? amt * 0.8 : 0.0);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal ? (rough ? 0.0 : 1.0) : pat ? 0.0 : vProps.y;')
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
@@ -238,8 +244,8 @@ if (pat) {
   float fr = pow(1.0 - clamp(dot(normal, vd), 0.0, 1.0), 3.0);
   float soft = vProps.w;
   // Kankaan nukka ja läpikuultava reuna.
-  totalEmissiveRadiance += toy * uRim * fr * (0.12 + 0.75 * soft) * (pat ? 1.0 : 1.0 - vProps.y);
-  totalEmissiveRadiance += toy * vProps.z * uGlow;
+  if (rough) totalEmissiveRadiance += vec3(0.16, 0.24, 0.62) * fr;
+  if (!metal) totalEmissiveRadiance += toy * (uRim * fr * (0.12 + 0.75 * soft) * (pat ? 1.0 : 1.0 - vProps.y) + vProps.z * uGlow);
   if (look == 2.0) totalEmissiveRadiance += vec3(1.0, 0.92, 0.8) * amt * 0.9;
   if (look == 3.0) totalEmissiveRadiance += vec3(0.25, 0.5, 0.8) * fr * amt;
   if (look == 4.0) totalEmissiveRadiance += vTint * dis * 3.0;

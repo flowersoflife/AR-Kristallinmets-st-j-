@@ -70,7 +70,7 @@ const LEVELS: LevelInfo[] = [
     mine: 'suurlinna', ammo: { jarkale: 2, pommi: 2, tuli: 1 }, mason: 2, wind: 0.2, outpost: true, gift: true, aim: 0.55, par: 9, tip: ['Osu kuumailmapalloon, niin saat siinä riippuvan ammuksen.', 'pallo'],
   },
   {
-    name: 'Kahden rintaman sota', goal: 'Hötö ja Hyhmä hyökkäävät yhdessä', foes: [{ ...HOTO, fort: 'mokki2', err: 0.1, wit: 0.6, ammo: { tuli: 1 } }, { ...HYHMA, err: 0.095, wit: 0.7, ammo: { jarkale: 1 } }],
+    name: 'Kaksi rintamaa', goal: 'Hötö ja Hyhmä hyökkäävät yhdessä', foes: [{ ...HOTO, fort: 'mokki2', err: 0.1, wit: 0.6, ammo: { tuli: 1 } }, { ...HYHMA, err: 0.095, wit: 0.7, ammo: { jarkale: 1 } }],
     mine: 'suurlinna', ammo: { jarkale: 2, pommi: 2, tuli: 2 }, mason: 2, wind: 0.2, outpost: true, gift: true, aim: 0.5, par: 11,
   },
   {

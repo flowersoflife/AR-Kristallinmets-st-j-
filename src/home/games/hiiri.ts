@@ -31,7 +31,7 @@ interface LevelInfo {
   tip?: [string, string];
 }
 const LEVELS: LevelInfo[] = [
-  { name: 'Ensimmäinen keikka', goal: 'Tuo neljä herkkua tonttujen ovelle', floor: 1, perch: 0, need: 4, show: 3, yarn: 2, snow: 0, rival: 0, giant: false, crown: false, wit: 0.45 },
+  { name: 'Ensikeikka', goal: 'Tuo neljä herkkua tonttujen ovelle', floor: 1, perch: 0, need: 4, show: 3, yarn: 2, snow: 0, rival: 0, giant: false, crown: false, wit: 0.45 },
   { name: 'Kaksi vartijaa', goal: 'Tuo viisi herkkua. Toinen kissa vahtii korkealta', floor: 1, perch: 1, need: 5, show: 3, yarn: 2, snow: 1, rival: 0, giant: false, crown: false, wit: 0.48, tip: ['Lumipallo sammuttaa kissan lyhdyn hetkeksi. Valitse se alhaalta ja napauta kissaa.', 'lumipallo'] },
   { name: 'Harakan kilpa', goal: 'Tuo viisi herkkua ennen harakkaa', floor: 1, perch: 1, need: 5, show: 3, yarn: 2, snow: 2, rival: 15, giant: false, crown: false, wit: 0.56, tip: ['Harakka varastaa samoja herkkuja! Mene lähelle tai heitä lumipallo, niin se pudottaa saaliinsa.', 'harakka'] },
   { name: 'Kolmen kissan yö', goal: 'Kuusi herkkua kolmen lyhdyn alta', floor: 2, perch: 1, need: 6, show: 3, yarn: 3, snow: 2, rival: 0, giant: false, crown: false, wit: 0.62 },

@@ -78,12 +78,12 @@ interface LevelInfo {
   dusk?: number;
 }
 const LEVELS: LevelInfo[] = [
-  { name: 'Ensimmäinen lento', goal: 'Valloita hiisien kylä', foes: [{ team: 2, pace: 7, wit: 0.25, start: 10 }], min: 6, max: 7, powers: [], towers: 0, neutral: [4, 8], start: 22, grace: 60, par: 95 },
+  { name: 'Ensilento', goal: 'Valloita hiisien kylä', foes: [{ team: 2, pace: 7, wit: 0.25, start: 10 }], min: 6, max: 7, powers: [], towers: 0, neutral: [4, 8], start: 22, grace: 60, par: 95 },
   { name: 'Naapurikahakka', goal: 'Hiidet valloittavat vapaita kyliä. Ehdi ensin!', foes: [{ team: 2, pace: 5, wit: 0.5, start: 15 }], min: 8, max: 10, powers: ['salama'], towers: 1, neutral: [6, 12], start: 20, grace: 40, par: 130, dusk: 270 },
-  { name: 'Vartiotornit', goal: 'Tornit ampuvat ohi lentäviä. Kierrä tai valtaa ne', foes: [{ team: 3, pace: 4.2, wit: 0.6, start: 18 }], min: 9, max: 12, powers: ['salama', 'kilpi'], towers: 3, neutral: [7, 14], start: 20, grace: 34, par: 150, dusk: 300 },
+  { name: 'Vartiotornit', goal: 'Tornit ampuvat lentäjiä. Kierrä tai valtaa ne', foes: [{ team: 3, pace: 4.2, wit: 0.6, start: 18 }], min: 9, max: 12, powers: ['salama', 'kilpi'], towers: 3, neutral: [7, 14], start: 20, grace: 34, par: 150, dusk: 300 },
   { name: 'Kruununryöstö', goal: 'Pidä huoneen korkein paikka 60 sekuntia', foes: [{ team: 2, pace: 3, wit: 0.8, start: 22 }], min: 8, max: 11, powers: ['salama', 'kilpi', 'tuuli'], towers: 1, crown: 60, neutral: [7, 13], start: 22, grace: 26, par: 150 },
-  { name: 'Kolmen kuninkaan sota', goal: 'Kaksi vastustajaa, jotka taistelevat myös keskenään', foes: [{ team: 2, pace: 3.3, wit: 0.7, start: 18 }, { team: 3, pace: 3.3, wit: 0.7, start: 18 }], min: 10, max: 13, powers: ['salama', 'kilpi', 'tuuli'], towers: 2, neutral: [6, 13], start: 22, grace: 30, par: 210, dusk: 330 },
-  { name: 'Koko huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 3.6, wit: 0.75, start: 18 }, { team: 3, pace: 3.6, wit: 0.75, start: 18 }, { team: 4, pace: 3.6, wit: 0.75, start: 18 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 28, grace: 42, par: 260, dusk: 390 },
+  { name: 'Kolme kuningasta', goal: 'Kaksi vastustajaa, jotka taistelevat myös keskenään', foes: [{ team: 2, pace: 3.3, wit: 0.7, start: 18 }, { team: 3, pace: 3.3, wit: 0.7, start: 18 }], min: 10, max: 13, powers: ['salama', 'kilpi', 'tuuli'], towers: 2, neutral: [6, 13], start: 22, grace: 30, par: 210, dusk: 330 },
+  { name: 'Huoneen valtias', goal: 'Kolme valtakuntaa ja sinä. Vain yksi jää', foes: [{ team: 2, pace: 3.6, wit: 0.75, start: 18 }, { team: 3, pace: 3.6, wit: 0.75, start: 18 }, { team: 4, pace: 3.6, wit: 0.75, start: 18 }], min: 11, max: 14, powers: ['salama', 'kilpi', 'tuuli'], towers: 3, neutral: [8, 15], start: 28, grace: 42, par: 260, dusk: 390 },
 ];
 const POWERS: Record<Power, { name: string; pic: string; cool: number }> = {
   salama: { name: 'Salama', pic: 'salama', cool: 26 },

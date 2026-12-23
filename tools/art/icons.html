@@ -56,11 +56,13 @@ window.draw = (o) => {
       for (let k = 0; k < 14; k++) p.update(1 / 30);
       if (it.act) p.play(it.act, it.len);
       for (let t = 0; t < (it.t ?? 0.2); t += 1 / 60) p.update(1 / 60);
+      if (it.look) p.look(...it.look);
     } else if (it.kind === 'cat') {
       const p = new Cat(toys, it.model, it.tint ?? '#ffffff', size);
       p.put?.({ x: at[0], y: at[1], z: at[2] }, it.yaw ?? 0.5);
       p.mode = it.mode ?? 'sit';
       for (let k = 0; k < (it.n ?? 60); k++) p.update(1 / 30);
+      if (it.look) p.look(...it.look);
     } else {
       const g = new Rig(toys, it.model, it.tint ?? '#ffffff', size);
       g.pos.set(...at);
@@ -73,6 +75,7 @@ window.draw = (o) => {
         if (v.scale) j.scale = v.scale;
       }
       g.write();
+      if (it.look) for (const j of g.joints) if (!(it.keep ?? []).includes(j.name)) toys.look(j.id, ...it.look);
     }
   }
   const cam = new THREE.PerspectiveCamera(18, 1, 0.1, 40);

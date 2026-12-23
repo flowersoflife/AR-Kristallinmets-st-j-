@@ -16,6 +16,7 @@ import { playRaid as raid } from './raid/attack';
 import { RaidHost } from './raid/host';
 import { myCode } from './raid/secret';
 import { homeFromBoxes } from './scan/build';
+import { freshPrizes } from './trophies';
 import { type HomeData, Home } from './scan/home';
 import { rememberRoom, savedRooms } from './scan/memory';
 import { MODELS, type ModelName } from './scan/rooms';
@@ -129,9 +130,14 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
         first = false;
       }
       ui.corner('close', () => quit(null));
-      const extra = mode === 'free' ? [{ id: ':huone', label: 'Vaihda huone', icon: 'room' }] : [{ id: ':mittaa', label: 'Mittaa huone uudelleen', icon: 'room' }];
-      const id = start ?? (await shell.hub(GAMES, extra));
+      const extra = mode === 'free' ? [{ id: ':huone', label: 'Vaihda huone', icon: 'room' }] : [{ id: ':mittaa', label: 'Uusi mittaus', icon: 'room' }];
+      let id: string | null | undefined = start;
       start = undefined;
+      while (id === undefined) {
+        ui.corner('close', () => quit(null));
+        id = await shell.hub(GAMES, [{ id: ':palkinnot', label: 'Palkinnot', icon: 'cup', hot: freshPrizes() }, ...extra]);
+        if (id === ':palkinnot') id = (await shell.shelf(scene.prizes, GAMES)) ? undefined : null;
+      }
       if (!id) {
         scene.dispose();
         return;
