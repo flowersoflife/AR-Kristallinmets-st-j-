@@ -477,7 +477,6 @@ class Net implements Run {
       this.phase = 'glow';
       this.pt = 0;
       this.wait = lit + (m.fields.length ? 0.75 : 0.25) + m.taken.length * 0.2;
-      navigator.vibrate?.(18);
     }
     this.rebuild();
   }

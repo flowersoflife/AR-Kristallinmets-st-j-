@@ -395,6 +395,12 @@ export class Shell {
   }
 
   private pause(g: GameDef): Promise<'go' | 'again' | 'menu' | null> {
+    const { feel } = this.snd;
+    const label = () => (feel.on ? 'Värinä päällä' : 'Värinä pois');
+    const buzz = this.btn(label(), 'soft.small', () => {
+      feel.toggle();
+      buzz.lastChild!.textContent = label();
+    }, 'buzz');
     return choose<'go' | 'again' | 'menu'>((pick) => {
       this.ui.corner('close', () => pick('go'));
       this.ui.show(
@@ -403,6 +409,7 @@ export class Shell {
           h('div.hk-ribbon', 'Tauko'),
           h('p', g.title),
           h('div.hk-levels', this.btn('Jatka', '', () => pick('go'), 'next'), this.btn('Aloita alusta', 'soft', () => pick('again'), 'again'), this.btn('Valikkoon', 'soft', () => pick('menu'), 'back')),
+          feel.able ? h('div.hk-row', buzz) : null,
           h('p.hk-tech', this.st.tech),
         ),
       );

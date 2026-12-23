@@ -542,7 +542,6 @@ class Siege implements Run, RaidGame {
     this.dropTool();
     this.addTower(k, at, pl);
     snd.sfx('place');
-    navigator.vibrate?.(25);
     bursts.dust(st.fx, at, 0.6, '#fff4dc');
     this.status();
   }
@@ -646,7 +645,6 @@ class Siege implements Run, RaidGame {
           if (k > 0.3) snd.sfx('crack', 0.4 + 0.5 * k);
           bursts.dust(st.fx, p, 0.5 + 0.5 * k, '#cfc8c0');
           if (k > 0.4) bursts.chips(st.fx, p, 0.4 + 0.4 * k, '#e8e0d4');
-          navigator.vibrate?.(18);
         }
         ui.mark(st, `door${d.e.wall}-${d.e.u.toFixed(2)}`, p, k > 0.75 ? 'Murtuu!' : 'Kop kop!', 'bad', true);
         // Reitti näkyy etukäteen: siihen kannattaa rakentaa.
@@ -657,7 +655,6 @@ class Siege implements Run, RaidGame {
           d.drop = d.b.cells.length;
           d.next = 1.1;
           snd.sfx('crash');
-          navigator.vibrate?.([60, 30, 90]);
           ui.flash('#ffffff');
           st.fx.burst({ n: 26, at: p, dir: home.wallNormal(d.e.wall), speed: 1.1, spread: 0.6, fig: Fig.Puff, color: '#f2f6ff', color2: '#c8d4e8', size: 0.09, grow: 2.6, life: 1.4, solid: 0.7, drag: 2.6, area: 0.2 });
         }
@@ -998,7 +995,6 @@ class Siege implements Run, RaidGame {
     this.flame = 0.45;
     snd.sfx('thud');
     snd.sfx('hiss', 0.6);
-    navigator.vibrate?.(45);
     ui.flash('#ff4a30');
     ui.pop({ x: this.at.x, y: 0.42, z: this.at.z }, `-${dmg}`, 'bad');
     st.fx.burst({ n: 8, at: { x: this.at.x, y: 0.12, z: this.at.z }, spread: 0.5, fig: Fig.Puff, color: '#6a6470', size: 0.05, grow: 2.4, life: 1, solid: 0.7, gravity: -0.4 });
@@ -1456,7 +1452,6 @@ class Siege implements Run, RaidGame {
         b.t = 0;
         snd.sfx('boom', 0.9);
         ui.flash('#ff4a30');
-        navigator.vibrate?.([80, 40, 80]);
         this.hitHearth(2);
         for (const w of this.towers) if (w.at.y < 0.2 && dist2(w.at, this.at) < 0.5) this.hitTower(w);
       }

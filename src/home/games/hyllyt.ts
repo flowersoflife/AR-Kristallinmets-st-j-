@@ -394,7 +394,7 @@ class Realm implements Run {
     this.closePanel();
     this.from = n;
     this.drag = true;
-    navigator.vibrate?.(12);
+    this.c.snd.feel.play('tap');
     return true;
   }
   private up(t: Touch): void {
@@ -486,7 +486,6 @@ class Realm implements Run {
       const p = new THREE.Vector3(n.s.x, n.s.y + 0.05, n.s.z);
       this.zaps.push({ a: new THREE.Vector3(n.s.x + 0.15, this.c.home.height - 0.05, n.s.z - 0.1), b: p, t: 0, c: '#fff2a0', w: 0.05 });
       snd.sfx('thunder');
-      navigator.vibrate?.([40, 30, 70]);
       ui.flash('#fff6c8');
       ui.pop({ x: p.x, y: p.y + 0.2, z: p.z }, n.shield > 0 ? 'Kilpi torjui!' : `-${hit}`, 'bad');
       bursts.sparks(st.fx, p, 1.6);
@@ -668,7 +667,6 @@ class Realm implements Run {
       if (f.owner === 1 || was === 1) ui.pop({ x: n.s.x, y: n.s.y + 0.3, z: n.s.z }, f.owner === 1 ? 'Valloitettu!' : 'Menetetty!', f.owner === 1 ? 'good' : 'bad');
       if (f.owner === 1) {
         this.taken++;
-        navigator.vibrate?.([25, 30, 45]);
       } else if (was === 1) {
         snd.sfx('lost');
         ui.flash('#ff4a30');

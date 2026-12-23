@@ -583,7 +583,6 @@ class Spring implements Run {
     const from = new THREE.Vector3().copy(t.ray.o).addScaledVector(t.ray.d, 0.25);
     from.y -= 0.1;
     this.toss(1, this.tool, from, p);
-    navigator.vibrate?.(15);
     snd.sfx('throw', 0.7, 1.2);
     this.status();
   }
@@ -630,7 +629,6 @@ class Spring implements Run {
     snd.sfx('spell');
     snd.sfx('star', 0.7);
     ui.flash('#ffe08a');
-    navigator.vibrate?.([30, 30, 60]);
     bursts.magic(st.fx, { x: p.x, y: p.y + 0.1, z: p.z }, '#ffd24a', 2.4);
     for (const h of this.hearts) if (h.side === -1 && !h.dead && Math.hypot(h.at.x - p.x, h.at.y - p.y, h.at.z - p.z) < 0.62) {
       h.stun = 6;

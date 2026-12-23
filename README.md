@@ -60,7 +60,7 @@ Koodi on kansiossa `src/home`:
 
 - `scan/` – huoneen mittaus: syvyyskuvat yhdistetään tilavuudeksi omassa säikeessään (`worker.ts`, `build.ts`), tulos on `Home` (`home.ts`): pinnat, näkyvyys, reitit ja osumat. `rooms.ts` sisältää mallihuoneet.
 - `calibrate.ts` – mittauksen näkymä; nurkat voi merkitä myös käsin
-- `engine/` – yhteinen moottori: näkymä ja valaistus (`stage.ts`, `skin.ts` valaisee ja varjostaa huoneen oikeat pinnat), mallit (`toys.ts`, kaikki yhdellä piirtokutsulla), hahmojen liikkeet (`puppet.ts`), tehosteet, musiikki ja käyttöliittymä. `breach.ts` tekee seiniin reiät ja `yard.ts` linnojen fysiikan (Rapier, ladataan vasta Linnasodassa).
+- `engine/` – yhteinen moottori: näkymä ja valaistus (`stage.ts`, `skin.ts` valaisee ja varjostaa huoneen oikeat pinnat), mallit (`toys.ts`, kaikki yhdellä piirtokutsulla), hahmojen liikkeet (`puppet.ts`), tehosteet, musiikki, värinä (`haptics.ts`, kulkee äänitehosteiden mukana) ja käyttöliittymä. `breach.ts` tekee seiniin reiät ja `yard.ts` linnojen fysiikan (Rapier, ladataan vasta Linnasodassa).
 - `games/` – pelit. Jokaisella on `bot(dt, taito)`, jolla vaikeus on viritetty.
 - `raid/` – kaverin hyökkäys: säännöt ja viestit (`rules.ts`), salattu yhteys (`secret.ts`, `link.ts`), huone pieneksi paketiksi (`room.ts`), talon puoli (`host.ts`, laskee kaiken) ja hyökkääjän nukkekoti (`doll.ts`, `orbit.ts`, `attack.ts`)
 

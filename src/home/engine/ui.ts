@@ -36,6 +36,7 @@ const SVG: Record<string, string> = {
   link: '<path d="M10 14a4.200 4.200 0 006 0l3-3a4.200 4.200 0 00-6-6l-1.200 1.200M14 10a4.200 4.200 0 00-6 0l-3 3a4.200 4.200 0 006 6l1.200-1.200" stroke="currentColor" stroke-width="2.800" fill="none" stroke-linecap="round"/>',
   help: '<path d="M8.500 9a3.600 3.600 0 117 .9c-.6 1.700-3.400 2-3.400 4.300" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="12" cy="18.600" r="1.900" fill="currentColor"/>',
   cup: '<path d="M7 3.200h10v6.300a5 5 0 01-10 0z" fill="currentColor"/><path d="M7 5H3.700c0 3.500 1.200 5.300 3.900 5.600M17 5h3.300c0 3.500-1.200 5.300-3.900 5.600" stroke="currentColor" stroke-width="2.200" fill="none"/><path d="M12 14v4M8 20.600h8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  buzz: '<rect x="7.500" y="3" width="9" height="18" rx="2.400" fill="currentColor"/><path d="M4 8.500v7M20 8.500v7M1.300 10.500v3M22.700 10.500v3" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>',
   room: '<path d="M4 20V9l8-5.500L20 9v11z" stroke="currentColor" stroke-width="2.600" fill="none" stroke-linejoin="round"/><path d="M10 20v-6h4v6" fill="currentColor"/>',
 };
 export type IconName = keyof typeof SVG;

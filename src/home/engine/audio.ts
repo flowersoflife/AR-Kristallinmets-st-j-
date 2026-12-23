@@ -1,4 +1,5 @@
 /** Sisäpelien äänet: pieni orkesteri ja tehosteet syntyvät lennossa, äänitiedostoja ei ole. */
+import { Haptics } from './haptics';
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
@@ -23,7 +24,7 @@ export interface Tune {
 export type Sfx =
   | 'tap' | 'place' | 'deny' | 'coin' | 'upgrade' | 'throw' | 'snow' | 'thud' | 'die' | 'knock' | 'crack' | 'crash' | 'cannon' | 'bow' | 'bell'
   | 'spell' | 'freeze' | 'grow' | 'wither' | 'capture' | 'lost' | 'boom' | 'wind' | 'star' | 'win' | 'lose' | 'meow' | 'hiss' | 'squeak' | 'step'
-  | 'link' | 'field' | 'break' | 'pick' | 'warn' | 'tick' | 'whoosh' | 'laugh' | 'roar' | 'gem' | 'pull' | 'swoop' | 'purr' | 'caw' | 'thunder';
+  | 'link' | 'field' | 'break' | 'pick' | 'warn' | 'tick' | 'whoosh' | 'laugh' | 'roar' | 'gem' | 'pull' | 'swoop' | 'purr' | 'caw' | 'thunder' | 'heart';
 
 export class Orchestra {
   private c: AudioContext | null = null;
@@ -39,6 +40,7 @@ export class Orchestra {
   /** 0 = rauhallinen, 1 = täysi soitto. */
   heat = 0.3;
   muted = localStorage.getItem('pelitMykistys') === '1';
+  readonly feel = new Haptics();
   private last = new Map<string, number>();
 
   /** Kutsuttava napin painalluksesta. */
@@ -244,6 +246,7 @@ export class Orchestra {
 
   // ---- Tehosteet ----
   sfx(k: Sfx, v = 1, pitch = 1): void {
+    this.feel.play(k, v);
     const c = this.c;
     if (!c || c.state !== 'running') return;
     const now = c.currentTime;
@@ -293,6 +296,7 @@ export class Orchestra {
       case 'purr': for (let i = 0; i < 9; i++) n(0.045, 'bandpass', 480, 360, 1.1, 1.3, i * 0.055); break;
       case 'caw': for (let i = 0; i < 4; i++) { o('sawtooth', 900, 0.07, 0.12, 700, i * 0.1); n(0.06, 'bandpass', 2200, 1600, 0.3, 3, i * 0.1); } break;
       case 'squeak': o('sine', 1500, 0.08, 0.15, 2200); o('sine', 1900, 0.09, 0.12, 1500, 0.1); break;
+      case 'heart': for (const [at, a] of [[0, 1], [0.15, 0.75]] as const) { o('sine', 165, 0.12, 0.42 * a, 82, at, 0.1); o('triangle', 330, 0.07, 0.3 * a, 150, at, 0.1); } break;
       case 'step': n(0.05, 'bandpass', 800, 450, 0.5, 1); break;
       case 'link': o('sine', 440, 0.5, 0.12, 880, 0, 0.9, 0.05); o('sine', 660, 0.7, 0.08, 1320, 0.05, 0.9, 0.05); break;
       case 'field': arp([64, 71, 76, 80, 83], 0.07, 0.095, 1.4); n(0.9, 'bandpass', 500, 4000, 0.12, 2, 0, 0.35); break;

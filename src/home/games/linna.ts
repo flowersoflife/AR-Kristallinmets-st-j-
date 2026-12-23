@@ -430,7 +430,6 @@ class War implements Run {
     const { c } = this;
     this.picked.push(s);
     c.snd.sfx('place');
-    navigator.vibrate?.(18);
     if (c.duo && this.picked.length < 2) {
       this.pickN = 1;
       c.ui.say('Sininen pelaaja: valitse sinä nyt oma paikkasi.', 0, 'tytto');
@@ -618,7 +617,7 @@ class War implements Run {
         ui.accent(s.color);
         ui.title(s.name, 'Sinun vuorosi');
       } else if (this.turn === 0) this.teach();
-      navigator.vibrate?.(20);
+      snd.feel.play('link');
     } else {
       this.think = { t: 1.1 + this.rnd() * 0.8, plan: null, mend: false };
       const f = s.foe!;
@@ -910,7 +909,6 @@ class War implements Run {
       s.flag.paint(this.shot?.side.color ?? RED);
       snd.sfx('capture');
     }
-    navigator.vibrate?.([20, 40, 30]);
     this.status();
   }
   private readonly hist: string[] = [];

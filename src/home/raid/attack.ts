@@ -231,7 +231,6 @@ class Attack {
       } else if (was === 'knock' && q.state === 'open') {
         this.works.open(q.b, 99);
         snd.sfx('crash');
-        navigator.vibrate?.(40);
         st.fx.burst({ n: 24, at: this.point(q.e, 0.25), dir: this.home.wallNormal(q.wall), speed: 1.1, spread: 0.6, fig: Fig.Puff, color: '#f2f6ff', color2: '#c8d4e8', size: 0.12, grow: 2.6, life: 1.3, solid: 0.7, drag: 2.6, area: 0.2 });
         ui.pop(this.point(q.e, 0.7), 'Murtui!', 'gold');
       } else if (was !== 'shut' && q.state === 'shut') {
@@ -318,7 +317,6 @@ class Attack {
     this.flame = 0.4;
     snd.sfx('hiss', 0.8);
     snd.sfx('coin', 0.7);
-    navigator.vibrate?.(30);
     ui.flash('#ffc23d');
     ui.pop({ x: this.at.x, y: 0.7, z: this.at.z }, `-${n}`, 'gold');
     st.fx.burst({ n: 9, at: { x: this.at.x, y: 0.2, z: this.at.z }, spread: 0.6, fig: Fig.Puff, color: '#6a6470', size: 0.07, grow: 2.4, life: 1, solid: 0.7, gravity: -0.4 });
@@ -420,7 +418,6 @@ class Attack {
     this.wish({ a: 'hole', e });
     if (i >= 0) this.pick = i;
     snd.sfx('knock');
-    navigator.vibrate?.(20);
     ui.pop(this.point(e, 0.5), `-${cost}`, 'bad');
     bursts.dust(this.st.fx, this.point(e, 0.2), 0.8, '#cfc8c0');
   }

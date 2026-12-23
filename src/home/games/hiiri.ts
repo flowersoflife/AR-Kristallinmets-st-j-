@@ -468,6 +468,7 @@ class Heist implements Run {
         this.watch(dt);
         if (this.giant) this.giantStep(this.giant, dt);
         if (this.bird) this.birdStep(this.bird, dt);
+        this.pulse(dt);
         if (this.c.duo) {
           this.clock -= dt;
           if (this.clock <= 0) this.endRound();
@@ -549,7 +550,6 @@ class Heist implements Run {
         this.send2(l, from, () => ({ x: st.eye.x + st.gaze.x * 0.22, y: st.eye.y - 0.16, z: st.eye.z + st.gaze.z * 0.22 }), 0.42, 'held', () => this.status());
         snd.sfx('gem', 0.9, 1 + this.bag.length * 0.1);
         st.fx.burst({ n: 12, at: from, speed: 0.4, spread: 1, fig: Fig.Star, color: '#ffe08a', size: 0.03, life: 0.6, drag: 2 });
-        navigator.vibrate?.(20);
         this.status();
       }
     }
@@ -618,7 +618,19 @@ class Heist implements Run {
     }
     this.c.ui.edge(max > 0.15 ? max * 0.9 : 0, '#ff5a2e');
     this.meters(max);
+    this.fear = max;
   }
+  /** Sydän hakkaa sitä kiivaammin, mitä lähempänä kiinni jääminen on: vaaran huomaa mittaria katsomatta. */
+  private pulse(dt: number): void {
+    this.beat -= dt;
+    if (this.fear < 0.1 || this.grace > 0) this.beat = 0;
+    else if (this.beat <= 0) {
+      this.beat = 0.95 - 0.55 * this.fear;
+      this.c.snd.sfx('heart', 0.5 + 0.5 * this.fear);
+    }
+  }
+  private fear = 0;
+  private beat = 0;
   private caught(g: Guard | null): void {
     const { st, snd, ui } = this.c;
     this.hits++;
@@ -630,7 +642,6 @@ class Heist implements Run {
     snd.sfx('lost', 0.8);
     ui.flash('#ff3a2a');
     ui.edge(0);
-    navigator.vibrate?.([60, 40, 120]);
     st.shake = Math.max(st.shake, 0.3);
     if (g) {
       const to = new THREE.Vector3(this.me.x, 0, this.me.z);
@@ -893,6 +904,7 @@ class Heist implements Run {
       if (seen && this.v > 0.3 && b.t < 3.7) b.move += dt * (this.v > 0.6 ? 2 : 1);
       else b.move = Math.max(0, b.move - dt);
       eye.alert = Math.min(1, b.move / 0.4);
+      this.fear = Math.max(this.fear, seen ? 0.3 + eye.alert * 0.7 : 0.15);
       ui.edge(seen ? 0.35 + eye.alert * 0.6 : 0.12, seen ? '#ffd84a' : '#59d98a');
       if (b.move > 0.4) {
         this.caught(null);
