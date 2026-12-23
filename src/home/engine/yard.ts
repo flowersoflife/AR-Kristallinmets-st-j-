@@ -7,12 +7,18 @@ import { Look, type Toys } from './toys';
 type Lib = typeof import('@dimforge/rapier3d-compat');
 let lib: Lib | null = null;
 let loading: Promise<Lib> | null = null;
-/** Fysiikkamoottori ladataan vasta, kun sitä tarvitaan. */
+/** Fysiikkamoottori ladataan vasta, kun sitä tarvitaan. Epäonnistunut lataus alkaa alusta seuraavalla kutsulla. */
 export const loadPhysics = (): Promise<Lib> =>
-  (loading ??= import('@dimforge/rapier3d-compat').then(async (m) => {
-    await m.init();
-    return (lib = m);
-  }));
+  (loading ??= import('@dimforge/rapier3d-compat').then(
+    async (m) => {
+      await m.init();
+      return (lib = m);
+    },
+    (e) => {
+      loading = null;
+      throw e;
+    },
+  ));
 export const physics = (): Lib | null => lib;
 
 /** Pelin painovoima (m/s²): hitaampi kuin oikea, jotta pienet linnat tuntuvat suurilta. */

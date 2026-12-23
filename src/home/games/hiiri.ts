@@ -305,7 +305,7 @@ class Heist implements Run {
       this.status();
     };
     st.handler = { down: () => false, tap: (t) => this.tap(t) };
-    ui.title(c.duo ? 'Ensimmäinen varas' : lv.name, lv.goal);
+    ui.title(c.duo ? 'Ensimmäinen varas' : lv.name, home.floor.area < 2.6 ? 'Ahdas huone: isompi olisi helpompi' : lv.goal);
     this.status();
     if (level === 0 && !c.duo) this.teach();
     else if (lv.tip) ui.say(lv.tip[0], 7, lv.tip[1]);

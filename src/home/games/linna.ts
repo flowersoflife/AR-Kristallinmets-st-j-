@@ -419,7 +419,7 @@ class War implements Run {
     st.root.add(this.outside.group);
     st.setHome(home, warPaint);
     st.setMood({ ...MOODS.dusk, dark: 0.26, sun: 2.1, sunColor: '#ffcf9a' });
-    void loadPhysics();
+    this.fetch();
     // Enintään kahdeksan paikkaa, mahdollisimman erilaiset ensin.
     const found = findSeats(home, fort(this.lv.mine));
     const good = found.filter((s) => this.match(s));
@@ -1213,9 +1213,23 @@ class War implements Run {
     return a ? 1 - a.gems / a.total : 0;
   }
 
+  /** Fysiikka ladataan jo paikkaa valitessa. Verkon pätkiessä yritetään, kunnes onnistuu. */
+  private fetch(): void {
+    loadPhysics().then(
+      () => (this.offline = false),
+      () => {
+        this.offline = true;
+        this.retry = window.setTimeout(() => this.fetch(), 3000);
+      },
+    );
+  }
+  private offline = false;
+  private retry = 0;
+
   // ---- Ruudun päivitys ----
   update(dt0: number): void {
-    const { st, snd } = this.c;
+    const { c } = this;
+    const { st, snd } = c;
     if (this.slowT > 0) {
       this.slowT -= dt0;
       if (this.slowT <= 0) this.slow = 1;
@@ -1232,7 +1246,13 @@ class War implements Run {
       return;
     }
     if (!this.yard) {
-      if (!physics()) return;
+      if (!physics()) {
+        const text = this.offline ? 'Linnojen lataus ei onnistunut. Tarkista verkkoyhteys, yritän uudelleen.' : 'Ladataan linnoja…';
+        if (this.pt > 1 && c.ui.saying !== text) c.ui.say(text, 0);
+        return;
+      }
+      if (this.pt > 1) c.ui.say('');
+      this.pt = 0;
       this.build();
     }
     const y = this.yard!;
@@ -1619,6 +1639,7 @@ class War implements Run {
 
   dispose(): void {
     const { toys } = this.c.st;
+    clearTimeout(this.retry);
     for (const g of this.ghosts) g.remove();
     for (const s of this.sides) {
       s.flag.remove();

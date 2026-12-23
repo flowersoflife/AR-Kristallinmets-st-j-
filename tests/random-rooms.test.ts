@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { pickSites } from '../src/home/engine/play';
 import { Field } from '../src/home/games/kevat';
+import { homeFromBoxes, homeFromScan, toHome } from '../src/home/scan/build';
+import { Home } from '../src/home/scan/home';
 import { shelfPlaces } from '../src/home/scan/row';
-import { KINDS, dice, randomRoom } from './randomroom';
+import { Volume } from '../src/home/scan/volume';
+import { walkScan } from './depthsim';
+import { KINDS, dice, randomModel, randomRoom } from './randomroom';
 
 /** Pelit luvataan mihin tahansa huoneeseen, joten perusasiat tarkistetaan kymmenissä satunnaisissa huoneissa. */
 describe('satunnaiset huoneet', () => {
@@ -50,5 +54,46 @@ describe('satunnaiset huoneet', () => {
     const t = performance.now();
     expect(big.path({ x: -1.799, z: -0.523 }, { x: 2.301, z: 1.627 }, 0.08)?.length).toBeGreaterThan(1);
     expect(performance.now() - t).toBeLessThan(250);
+  }, 60000);
+});
+
+describe('satunnaisten huoneiden mittaus kohinaisista syvyyskuvista', () => {
+  // Tavallinen, L-kirjaimen muotoinen ja täyteen ahdettu huone.
+  const measure = (seed: number) => {
+    const m = randomModel(seed);
+    const real = new Home(homeFromBoxes(m.corners, m.height, m.boxes));
+    // Pelaaja katselee ympärilleen huoneen väljimmässä kohdassa ja sitten sen toisella puolella.
+    const cells = [...real.floor.cells];
+    const roomy = real.at(cells.reduce((a, c) => (real.clear[c] > real.clear[a] ? c : a)));
+    const away = (c: number) => (real.clear[c] > 0.3 ? Math.hypot(real.at(c).x - roomy.x, real.at(c).z - roomy.z) : 0);
+    const other = real.at(cells.reduce((a, c) => (away(c) > away(a) ? c : a)));
+    const vol = new Volume();
+    const boxes = m.boxes.map((b) => ({ ...b, look: 'wood' as const }));
+    const spots = [roomy, other];
+    spots.forEach((at, i) => walkScan(vol, { name: '', corners: m.corners, height: m.height, boxes, start: { ...at, yaw: 0 } }, { seconds: 12, noise: 0.012, seed: seed + i }));
+    const { home, frame } = homeFromScan(vol, { corners: m.corners, known: m.corners.map(() => true), floorY: 0, height: m.height });
+    const near = (p: { x: number; y: number; z: number }) => spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2.6 && real.los({ x: q.x, y: 1.45, z: q.z }, { x: p.x, y: p.y + 0.06, z: p.z }));
+    return { real, seen: new Home(home), frame, near };
+  };
+
+  it('alle kolmen metrin päästä nähdyistä pinnoista löytyvät melkein kaikki', () => {
+    const lost: string[] = [];
+    let all = 0;
+    for (const seed of [2, 4, 5, 9, 16]) {
+      const { real, seen, frame, near } = measure(seed);
+      const sets = seen.platforms.map((p) => ({ y: p.y, cells: new Set(p.cells) }));
+      for (const p of real.surfaces) {
+        if (p.area < 0.15 || p.y > 1.2 || !near(p)) continue;
+        all++;
+        const hit = [...p.cells].filter((c) => {
+          const q = toHome(frame, real.at(c));
+          return sets.some((o) => Math.abs(o.y - p.y) < 0.07 && o.cells.has(seen.cell(q.x, q.z)));
+        }).length;
+        if (hit < p.cells.length * 0.35) lost.push(`${KINDS[seed % KINDS.length]} ${seed}: ${p.kind} y ${p.y.toFixed(2)} ala ${p.area.toFixed(2)}`);
+      }
+      expect(seen.floor.area, `lattia ${seed}`).toBeGreaterThan(real.floor.area * 0.6);
+    }
+    expect(all).toBeGreaterThan(20);
+    expect(lost.length, `${all} pinnasta: ${lost.join(', ')}`).toBeLessThanOrEqual(all * 0.1);
   }, 60000);
 });

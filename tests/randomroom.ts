@@ -1,3 +1,4 @@
+import type { P2 } from '../src/room/geom';
 import { type Box, homeFromBoxes } from '../src/home/scan/build';
 import { Home } from '../src/home/scan/home';
 
@@ -14,8 +15,18 @@ export function dice(seed: number): () => number {
   };
 }
 
+export interface RandomModel {
+  kind: (typeof KINDS)[number];
+  corners: P2[];
+  height: number;
+  boxes: Box[];
+}
+export const randomRoom = (seed: number): Home => {
+  const m = randomModel(seed);
+  return new Home(homeFromBoxes(m.corners, m.height, m.boxes));
+};
 /** Satunnaisesti kalustettu huone: pelien pitää toimia vessasta saliin ja tyhjästä täyteen ahdettuun. */
-export function randomRoom(seed: number): Home {
+export function randomModel(seed: number): RandomModel {
   const R = dice(seed);
   const U = (a: number, b: number) => a + (b - a) * R();
   const kind = KINDS[seed % KINDS.length];
@@ -83,5 +94,5 @@ export function randomRoom(seed: number): Home {
       put(0, 0, bw, bd, y - 0.03, y);
     }
   }
-  return new Home(homeFromBoxes(corners, U(2.3, 3.1), boxes));
+  return { kind, corners, height: U(2.3, 3.1), boxes };
 }
