@@ -362,7 +362,11 @@ export function calibrate(st: Stage, drv: XrDriver, ui: Ui, snd: Orchestra, room
       if (known) return 'Tuttu huone! Jos viivat osuvat seiniin ja huonekaluihin, voit aloittaa heti.';
       if (floor === null && depthFloor === null) return 'Näytä puhelimelle lattiaa ja liikuta sitä hitaasti.';
       const n = tops.length;
-      if (fit && n >= 3) return 'Hienoa! Pelit saavat käyttöönsä nämä pinnat. Näytä lisää tai paina ”Huone on valmis”.';
+      // Hyllylevyt näkyvät kaukaa vain muutaman kuvapisteen korkuisina, joten ne löytyvät vasta läheltä.
+      if (fit && n >= 3)
+        return depthOk && tops.filter((q) => q.p.kind === 'shelf').length < 2
+          ? 'Hienoa! Jos huoneessa on hylly, katso sitä vielä metrin päästä. Paina sitten ”Huone on valmis”.'
+          : 'Hienoa! Pelit saavat käyttöönsä nämä pinnat. Näytä lisää tai paina ”Huone on valmis”.';
       if (fit && t - fitAt > 14) return 'Huone on mitattu. Jos huone on lähes tyhjä, pelit rakentavat lattialle omat tasonsa. Paina ”Huone on valmis”.';
       if (fit) return depthOk ? 'Huone löytyi! Kulje nyt pöytien, sohvan ja hyllyjen luona, niin ne tulevat mukaan peliin.' : 'Huone löytyi. Katso vielä pöytiä ja sohvaa yläviistosta noin metrin päästä.';
       const w = walls().length;

@@ -99,7 +99,7 @@ describe('mallihuoneet', () => {
 });
 
 describe('mittaus kohinaisista syvyyskuvista', () => {
-  const scan = (m: RoomModel, seconds: number, noise: number, o: { turn?: number; dx?: number; dz?: number; floorY?: number; flip?: boolean } = {}) => {
+  const scan = (m: RoomModel, seconds: number, noise: number, o: { turn?: number; dx?: number; dz?: number; floorY?: number; flip?: boolean; warp?: (x: number, y: number, z: number) => number } = {}) => {
     const vol = new Volume();
     walkScan(vol, m, { seconds, noise, ...o });
     const [c, s] = [Math.cos(o.turn ?? 0), Math.sin(o.turn ?? 0)];
@@ -134,6 +134,24 @@ describe('mittaus kohinaisista syvyyskuvista', () => {
     expect(h.surfaces.length).toBe(0);
     expect(h.floor.area).toBeGreaterThan(8);
   });
+  it('loiva mittausvirhe ei nosta lattiasta korokkeita, mutta matala patja jää pinnaksi', () => {
+    const wave = (k: number) => (x: number, y: number, z: number) => 0.05 * (Math.sin(3.1 * x + 1.7 * y + k) + Math.sin(2.3 * z - 2.9 * y + 2 * k) + Math.sin(4.3 * x - 3.7 * z + 3));
+    const bed = { x: 0.9, z: 0.6, w: 0.9, d: 1.6, y0: 0, y1: 0.2 };
+    const onBed = (p: { x: number; z: number }) => Math.abs(p.x - bed.x) < bed.w / 2 + 0.15 && Math.abs(p.z - bed.z) < bed.d / 2 + 0.15;
+    for (const k of [1, 2, 3]) {
+      const h = new Home(scan({ ...EMPTY, boxes: [bed] }, 16, 0.012, { warp: wave(k) }).home);
+      expect(h.surfaces.filter((p) => !onBed(p)).length).toBe(0);
+      expect(h.surfaces.reduce((a, p) => a + p.area, 0)).toBeGreaterThan(0.7);
+      expect(h.floor.area).toBeGreaterThan(8.7);
+    }
+  }, 30000);
+  it('vääräkin mittakaava antaa oikeat korkeudet, koska lattian korkeus tiedetään', () => {
+    for (const off of [-0.06, 0.05]) {
+      const h = new Home(scan(LIVING, 24, 0.012, { warp: () => off }).home);
+      expect(at(h, 0.43, 0.02).some((p) => p.area > 1.7)).toBe(true);
+      expect(h.surfaces.filter((p) => p.y < 0.3).length).toBe(0);
+    }
+  }, 30000);
 });
 
 it('huoneen seinät, lattia ja katto näkyvät sisältä päin', () => {

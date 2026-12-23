@@ -92,6 +92,11 @@ const MIN_AREA = 0.03;
 const MIN_R = 0.07;
 /** Vapaata tilaa pinnan yläpuolella, jotta siihen mahtuu jotakin. */
 const HEADROOM = 0.16;
+/** Puhelimen korkeus mitatessa: syvyyskuvan mittakaavavirhe siirtää lattiaa täysin ja silmien tasoa ei lainkaan. */
+const EYE = 1.42;
+/** Lattian loiva kohoama ruudusta seuraavaan: tätä jyrkempi nousu on huonekalun reuna. */
+const SWELL = 0.028;
+const SWELL_MAX = 0.36;
 
 /** Mahdollinen pinta yhdessä ruudussa. */
 interface Peak {
@@ -120,7 +125,7 @@ export function growPlatforms(g: { nx: number; nz: number; x0: number; z0: numbe
       const cx = c % nx;
       for (const n of [cx > 0 ? c - 1 : -1, cx < nx - 1 ? c + 1 : -1, c - nx, c + nx]) {
         if (n < 0 || n >= nx * nz || cells.has(n)) continue;
-        const q = peaks[n]?.find((p) => !used.has(p) && Math.abs(p.y - y) < step && Math.abs(p.y - sum / w) < step * 1.8);
+        const q = peaks[n]?.find((p) => !used.has(p) && Math.abs(p.y - y) < step && Math.abs(p.y - sum / w) < step * 2.6);
         if (!q) continue;
         used.add(q);
         cells.set(n, q);
@@ -276,17 +281,23 @@ export function homeFromScan(vol: Volume, s: ScanShape): { home: HomeData; frame
   const F = new Float32Array(n * ny).fill(NaN);
   const solid = new Uint8Array(n * ny);
   const peaks: (Peak[] | undefined)[] = new Array(n);
+  const low: (Peak[] | undefined)[] = new Array(n);
   const hist = new Float32Array(180);
+  const spot = (i: number, j: number) => fromHome(frame, { x: x0 + (i + 0.5) * CELL, z: z0 + (j + 0.5) * CELL });
+  // Syvyyskuvan oma lattia: jos koko kuva näyttää liian lähelle tai kauas, korkeudet korjataan sen mukaan.
+  const off = floorShift(vol, g, s.floorY, spot);
+  const seenAt = (y: number) => y + (y < EYE ? off * (1 - y / EYE) : 0);
+  const trueAt = (y: number) => (y < EYE ? (y - off) / (1 - off / EYE) : y);
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const c = i + j * nx;
       if (!g.room[c]) continue;
-      const w = fromHome(frame, { x: x0 + (i + 0.5) * CELL, z: z0 + (j + 0.5) * CELL });
+      const w = spot(i, j);
       const vx = Math.floor(w.x / VOX);
       const vz = Math.floor(w.z / VOX);
       let fill = false;
       for (let k = ny - 1; k >= 0; k--) {
-        const y = s.floorY + (k + 0.5) * CELL;
+        const y = s.floorY + seenAt((k + 0.5) * CELL);
         let d = vol.at(vx, Math.floor(y / VOX), vz, 0.12);
         if (d === d) {
           const t = vol.sample(w.x, y, w.z, 0.12);
@@ -301,8 +312,13 @@ export function homeFromScan(vol: Volume, s: ScanShape): { home: HomeData; frame
           } else if (d > 0.03) fill = false;
         } else if (fill) solid[o] = 2;
       }
-      peaks[c] = peaksOf(vol, vx, vz, s.floorY, hist);
+      const h = heights(vol, vx, vz, hist);
+      if (!h) continue;
+      const at = (l: number) => trueAt(levelY(l) - s.floorY);
+      peaks[c] = peaksOf(h, hist, at, MIN_PLATFORM_Y, MAX_PLATFORM_Y);
+      low[c] = peaksOf(h, hist, at, -0.3, SWELL_MAX);
     }
+  flatten(g, F, solid, peaks, swells(g, low));
   clearShell(g, solid, corners);
   dropFloaters(g, solid);
   const planes = (s.planes ?? []).map((p) => ({ y: p.y - s.floorY, poly: p.poly.map((q) => toHome(frame, q)) })).filter((p) => p.y > MIN_PLATFORM_Y && p.y < MAX_PLATFORM_Y && Math.abs(signedArea(p.poly)) > 0.03);
@@ -313,25 +329,27 @@ export function homeFromScan(vol: Volume, s: ScanShape): { home: HomeData; frame
   return { home: finish(g, s.height, known, solid, platforms, things), frame };
 }
 
-function peaksOf(vol: Volume, vx: number, vz: number, floorY: number, h: Float32Array): Peak[] | undefined {
+/** Ruudun ja sen naapurien vaakapinnat korkeuksittain. */
+function heights(vol: Volume, vx: number, vz: number, h: Float32Array): Float32Array[] | null {
   h.fill(0);
-  let any = false;
   const near: Float32Array[] = [];
   for (let a = -1; a <= 1; a++)
     for (let b = -1; b <= 1; b++) {
       const u = vol.up.get(upKey(vx + a, vz + b));
       if (!u) continue;
-      any = true;
       near.push(u);
       const k = a || b ? 0.5 : 1;
       for (let l = 0; l < u.length; l++) h[l] += u[l] * k;
     }
-  if (!any) return undefined;
+  return near.length ? near : null;
+}
+
+function peaksOf(near: Float32Array[], h: Float32Array, at: (l: number) => number, lo: number, hi: number): Peak[] {
   const out: Peak[] = [];
   const m = (l: number) => (h[l - 2] ?? 0) * 0.4 + (h[l - 1] ?? 0) * 0.8 + h[l] + (h[l + 1] ?? 0) * 0.8 + (h[l + 2] ?? 0) * 0.4;
   for (let l = 1; l < h.length - 1; l++) {
-    const y = levelY(l) - floorY;
-    if (y < MIN_PLATFORM_Y || y > MAX_PLATFORM_Y) continue;
+    const y = at(l);
+    if (y < lo || y > hi) continue;
     const v = m(l);
     if (v < 1 || v < m(l - 1) || v <= m(l + 1)) continue;
     // Pinnan ulkopuolella naapureista vain yksi sivu kuuluu pintaan: muuten pinta kasvaisi ruudun yli reunan.
@@ -341,7 +359,7 @@ function peaksOf(vol: Volume, vx: number, vz: number, floorY: number, h: Float32
     let s = 0;
     let w = 0;
     for (let q = Math.max(0, l - 2); q <= Math.min(h.length - 1, l + 2); q++) {
-      s += h[q] * (levelY(q) - floorY);
+      s += h[q] * at(q);
       w += h[q];
     }
     if (w > 0) out.push({ y: s / w, w: v });
@@ -349,6 +367,81 @@ function peaksOf(vol: Volume, vx: number, vz: number, floorY: number, h: Float32
   // Kaksi huippua 7 cm sisällä on sama pinta kohinaisena.
   out.sort((a, b) => b.w - a.w);
   return out.filter((p, i) => out.slice(0, i).every((q) => Math.abs(q.y - p.y) > LEVEL * 3)).slice(0, 5);
+}
+
+/** Kuinka paljon syvyyskuvan lattia poikkeaa tunnistetusta lattiasta (m). */
+function floorShift(vol: Volume, g: Grid, floorY: number, spot: (i: number, j: number) => P2): number {
+  const h = new Float32Array(180);
+  for (let j = 0; j < g.nz; j++)
+    for (let i = 0; i < g.nx; i++) {
+      if (!g.room[i + j * g.nx]) continue;
+      const w = spot(i, j);
+      const u = vol.up.get(upKey(Math.floor(w.x / VOX), Math.floor(w.z / VOX)));
+      if (u) for (let l = 0; l < u.length; l++) h[l] += Math.min(1.5, u[l]);
+    }
+  let best = 0;
+  let sum = 0;
+  let w = 0;
+  const m = (l: number) => (h[l - 1] ?? 0) + h[l] + (h[l + 1] ?? 0);
+  for (let l = 1; l < h.length - 1; l++) {
+    const y = levelY(l) - floorY;
+    // Lähellä tunnistettua lattiaa pienempikin huippu riittää: matala koroke ei saa viedä lattian paikkaa.
+    if (Math.abs(y) < 0.16) best = Math.max(best, m(l) * (1 - Math.abs(y) * 3));
+  }
+  if (best < 12) return 0;
+  for (let l = 1; l < h.length - 1; l++) {
+    const y = levelY(l) - floorY;
+    if (Math.abs(y) >= 0.16 || m(l) * (1 - Math.abs(y) * 3) < best) continue;
+    for (let q = Math.max(0, l - 2); q <= Math.min(h.length - 1, l + 2); q++) {
+      sum += h[q] * (levelY(q) - floorY);
+      w += h[q];
+    }
+  }
+  return w ? sum / w : 0;
+}
+
+/**
+ * Lattiaa on kaikki, minne lattialta pääsee ilman askelmaa: mittausvirhe nostaa lattiaa loivasti,
+ * mutta huonekalu alkaa reunasta. Palauttaa lattian mitatun korkeuden ruuduittain.
+ */
+function swells(g: Grid, low: (Peak[] | undefined)[]): Float32Array {
+  const { nx } = g;
+  const top = new Float32Array(low.length);
+  const seen = new Set<Peak>();
+  const todo: { c: number; p: Peak }[] = [];
+  low.forEach((l, c) => l?.forEach((p) => {
+    if (Math.abs(p.y) > 0.05) return;
+    seen.add(p);
+    todo.push({ c, p });
+  }));
+  while (todo.length) {
+    const { c, p } = todo.pop()!;
+    top[c] = Math.max(top[c], p.y);
+    const x = c % nx;
+    for (const b of [x > 0 ? c - 1 : -1, x < nx - 1 ? c + 1 : -1, c - nx, c + nx])
+      for (const q of low[b] ?? []) {
+        if (seen.has(q) || Math.abs(q.y - p.y) > SWELL) continue;
+        seen.add(q);
+        todo.push({ c: b, p: q });
+      }
+  }
+  return top;
+}
+
+/** Painaa lattian kohoamat takaisin lattiaksi, jotta niistä ei tule korokkeita eikä esteitä. */
+function flatten(g: Grid, F: Float32Array, solid: Uint8Array, peaks: (Peak[] | undefined)[], top: Float32Array): void {
+  const n = g.nx * g.nz;
+  top.forEach((y, c) => {
+    if (y < 0.05) return;
+    const k1 = Math.min(g.ny, Math.ceil((y + 0.07) / CELL));
+    // Huonekalun kyljessä oleva ruutu jätetään rauhaan.
+    for (let k = k1; k < Math.min(g.ny, k1 + 4); k++) if (solid[c + k * n]) return;
+    for (let k = 0; k < k1; k++) {
+      solid[c + k * n] = 0;
+      F[c + k * n] = 0.05;
+    }
+    peaks[c] = peaks[c]?.filter((p) => p.y > y + 0.05);
+  });
 }
 
 /** Seinien ja katon viereinen kohina pois: ne ovat omia pintojaan. */

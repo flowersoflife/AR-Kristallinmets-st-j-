@@ -51,8 +51,8 @@ export function trace(m: RoomModel, o: V3, d: V3): number {
   return t;
 }
 
-/** Kävelee huoneessa puhelin kädessä ja syöttää kohinaiset syvyyskuvat mittaukselle. offset siirtää ja kiertää koordinaatiston kuten oikea AR-istunto. */
-export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?: number; noise?: number; floorY?: number; turn?: number; dx?: number; dz?: number; from?: number; to?: number }): void {
+/** Kävelee huoneessa puhelin kädessä ja syöttää kohinaiset syvyyskuvat mittaukselle. offset siirtää ja kiertää koordinaatiston kuten oikea AR-istunto. warp on pysyvä suhteellinen virhe siinä pisteessä, johon säde osuu. */
+export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?: number; noise?: number; floorY?: number; turn?: number; dx?: number; dz?: number; from?: number; to?: number; warp?: (x: number, y: number, z: number) => number }): void {
   const r = rng(o.seed ?? 1);
   const noise = o.noise ?? 0.015;
   const [W, H] = [60, 104];
@@ -85,7 +85,8 @@ export function walkScan(vol: Volume, m: RoomModel, o: { seconds: number; seed?:
         const y = (1 - v * 2) / py;
         const d: V3 = [right[0] * x + up[0] * y - back[0], right[1] * x + up[1] * y - back[1], right[2] * x + up[2] * y - back[2]];
         const t = trace(m, eye, d);
-        depth[i + j * W] = t * (bias + tu * (u - 0.5) + tv * (v - 0.5)) + (r() + r() + r() - 1.5) * noise * t * t * 0.35;
+        const off = 1 + (o.warp?.(eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t) ?? 0);
+        depth[i + j * W] = (t * (bias + tu * (u - 0.5) + tv * (v - 0.5)) + (r() + r() + r() - 1.5) * noise * t * t * 0.35) * off;
       }
     // Koordinaatiston kierto ja siirto.
     const T = (p: V3, w: number): V3 => [p[0] * ct - p[2] * st + w * (o.dx ?? 0), p[1] + w * (o.floorY ?? 0), p[0] * st + p[2] * ct + w * (o.dz ?? 0)];
