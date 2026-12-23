@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { P2, P3 } from '../../room/geom';
 import { Orchestra, TUNES } from '../engine/audio';
-import { keepAwake } from '../engine/awake';
+import { keepAwake, watchAway } from '../engine/awake';
 import { type Breach, WallWorks, wallPaint } from '../engine/breach';
 import { Fig, bursts } from '../engine/fx';
 import { GiantArm, GiantFace } from '../engine/giant';
@@ -853,6 +853,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
   let run: Attack | null = null;
   let tick = 0;
   const rest = keepAwake();
+  const unwatch = watchAway((gone) => snd.hush(gone));
   try {
     let news: HouseMsg | null = null;
     let arrive: ((m: HouseMsg) => void) | null = null;
@@ -950,6 +951,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
     }
   } finally {
     rest();
+    unwatch();
     clearInterval(tick);
     link.close({ t: 'bye' });
     snd.stop();

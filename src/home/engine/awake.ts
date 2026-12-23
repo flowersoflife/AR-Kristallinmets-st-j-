@@ -23,3 +23,10 @@ export function keepAwake(): () => void {
     void lock?.release();
   };
 }
+
+/** Kertoo, kun pelaaja poistuu pelistä (puhelu, lukitus tai toinen sovellus) ja kun hän palaa. Palauttaa purkajan. */
+export function watchAway(f: (gone: boolean) => void): () => void {
+  const tell = () => f(document.visibilityState !== 'visible');
+  document.addEventListener('visibilitychange', tell);
+  return () => document.removeEventListener('visibilitychange', tell);
+}

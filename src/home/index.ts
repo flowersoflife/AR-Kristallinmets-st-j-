@@ -2,7 +2,7 @@ import './home.css';
 import { timeout } from '../room/view';
 import { calibrate } from './calibrate';
 import { Orchestra } from './engine/audio';
-import { keepAwake } from './engine/awake';
+import { keepAwake, watchAway } from './engine/awake';
 import { FreeDriver } from './engine/free';
 import { modelThings } from './engine/model';
 import { type Driver, MOODS, Stage } from './engine/stage';
@@ -59,6 +59,13 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
   let driver: Driver | null = null;
   let st: Stage | null = null;
   const rest = keepAwake();
+  // Puhelun tai toisen sovelluksen ajaksi peli jää tauolle ja soitto hiljenee.
+  let shell: Shell | null = null;
+  const away = (gone: boolean) => {
+    snd.hush(gone);
+    if (gone) shell?.halt?.();
+  };
+  const unwatch = watchAway(away);
   try {
     const session = mode === 'xr' ? requestHomeXr(ui.root) : null;
     let quit!: (v: null) => void;
@@ -85,6 +92,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
       const xr = new XrDriver(opened);
       driver = xr;
       xr.onClosed = () => quit(null);
+      xr.onAway = away;
       ui.say('Kamera avautui. Liikuta puhelinta rauhallisesti puolelta toiselle.', 0);
       if ((await Promise.race([xr.start(), closed])) === null) return;
       const toy = await Promise.race([data, closed]);
@@ -111,7 +119,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
     ui.closeBtn.removeEventListener('click', early);
     const stage = st;
     if (manual) Object.assign((window as unknown as { koti: object }).koti, { home });
-    const shell = new Shell(stage, ui, snd, closed);
+    const kit = (shell = new Shell(stage, ui, snd, closed));
     ui.say('');
     let first = true;
     for (;;) {
@@ -135,8 +143,8 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
       start = undefined;
       while (id === undefined) {
         ui.corner('close', () => quit(null));
-        id = await shell.hub(GAMES, [{ id: ':palkinnot', label: 'Palkinnot', icon: 'cup', hot: freshPrizes() }, ...extra]);
-        if (id === ':palkinnot') id = (await shell.shelf(scene.prizes, GAMES)) ? undefined : null;
+        id = await kit.hub(GAMES, [{ id: ':palkinnot', label: 'Palkinnot', icon: 'cup', hot: freshPrizes() }, ...extra]);
+        if (id === ':palkinnot') id = (await kit.shelf(scene.prizes, GAMES)) ? undefined : null;
       }
       if (!id) {
         scene.dispose();
@@ -174,7 +182,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
         scene.dispose();
         continue;
       }
-      let pick = net && g.net ? { level: 0, duo: true, net: true } : await shell.levels(g);
+      let pick = net && g.net ? { level: 0, duo: true, net: true } : await kit.levels(g);
       net = false;
       if (!pick) {
         scene.dispose();
@@ -193,7 +201,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
               if (manual) Object.assign(window, { kotiHost: host });
               void host.open(home.data).catch(() => {});
             }
-            const ok: 'go' | 'back' | 'new' | null = await shell.lobby(g, host);
+            const ok: 'go' | 'back' | 'new' | null = await kit.lobby(g, host);
             if (ok === null) return;
             if (ok === 'new') {
               host.close();
@@ -207,7 +215,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
             }
           }
           scene.dispose();
-          const r = await shell.play(g, pick.level, pick.duo, home, host);
+          const r = await kit.play(g, pick.level, pick.duo, home, host);
           if (r === null) return;
           // 'dare' = kaveri yrittää samaa tasoa samalla puhelimella.
           if (r === 'next') pick = { ...pick, level: pick.level + 1 };
@@ -223,6 +231,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
     }
   } finally {
     rest();
+    unwatch();
     if (document.body.contains(ui.root)) await closeAll(ui, snd, st, driver);
   }
 }

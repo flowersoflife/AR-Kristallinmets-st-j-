@@ -105,6 +105,8 @@ const choose = <T>(build: (pick: Pick<T>) => void, closed: Promise<null>): Promi
 
 export class Shell {
   private paused = false;
+  /** Avaa taukovalikon. Käytössä vain kesken pelin. */
+  halt: (() => void) | null = null;
   private dare: Dare | null = null;
   constructor(
     readonly st: Stage,
@@ -332,6 +334,7 @@ export class Shell {
     };
     const menu = new Promise<'menu' | 'again'>((res) => {
       const stop = () => {
+        if (this.paused) return;
         this.paused = true;
         void this.pause(g).then((r) => {
           this.paused = false;
@@ -342,8 +345,10 @@ export class Shell {
         });
       };
       ui.corner('pause', stop);
+      this.halt = stop;
     });
     const r = await Promise.race([result, menu, this.closed]);
+    this.halt = null;
     ui.corner('close', null);
     if (r === null || typeof r === 'string') {
       if (r !== 'again') this.dare = null;

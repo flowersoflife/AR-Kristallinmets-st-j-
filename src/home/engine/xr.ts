@@ -25,6 +25,8 @@ export class XrDriver implements Driver {
   lost = true;
   onFrame: ((dt: number) => void) | null = null;
   onClosed: (() => void) | null = null;
+  /** Puhelin peitti AR-kuvan kokonaan tai näyttää sen taas. */
+  onAway: ((gone: boolean) => void) | null = null;
   /** Mittauksen koukku: saa ruudun, kun paikannus toimii. */
   onScan: ((frame: XRFrame, ref: XRReferenceSpace, pose: XRViewerPose, dt: number) => void) | null = null;
   ended = false;
@@ -45,6 +47,7 @@ export class XrDriver implements Driver {
       this.renderer.setAnimationLoop(null);
       this.onClosed?.();
     });
+    session.addEventListener('visibilitychange', () => this.onAway?.(session.visibilityState === 'hidden'));
   }
 
   /** Käynnistää piirron ja odottaa, että puhelin on paikantanut itsensä ainakin kerran. */
@@ -130,7 +133,7 @@ export class XrDriver implements Driver {
   }
 
   async dispose(): Promise<void> {
-    this.onFrame = this.onClosed = this.onScan = null;
+    this.onFrame = this.onClosed = this.onScan = this.onAway = null;
     this.renderer.setAnimationLoop(null);
     this.hitSource?.cancel();
     if (!this.ended) await timeout(this.session.end(), 1500, 'Sulkeminen').catch(() => {});

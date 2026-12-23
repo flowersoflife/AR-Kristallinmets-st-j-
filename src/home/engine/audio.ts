@@ -96,6 +96,10 @@ export class Orchestra {
       this.c = null;
     }
   }
+  /** Pelaaja poistui pelistä: soitto jää odottamaan ja jatkuu samasta kohdasta. */
+  hush(on: boolean): void {
+    if (this.c) void (on ? this.c.suspend() : this.c.resume()).catch(() => {});
+  }
   toggle(): boolean {
     this.muted = !this.muted;
     localStorage.setItem('pelitMykistys', this.muted ? '1' : '0');
