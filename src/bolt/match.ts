@@ -38,6 +38,8 @@ export interface Rival {
   pose: { now: SharedPose; prev: SharedPose; t: number; dt: number } | null;
   look: number[] | null;
   tags: number;
+  /** Mihin asti pelaajan kilpi on pystyssä (oman kellon mukaan). */
+  shieldUntil: number;
   seen: number;
 }
 
@@ -223,6 +225,7 @@ export class Match {
     if (this.down || this.now < this.shieldReady) return false;
     this.shieldUntil = this.now + BOLT.shieldS;
     this.shieldReady = this.now + BOLT.shieldWaitS;
+    this.net.send('ward', { s: BOLT.shieldS });
     return true;
   }
 
@@ -260,6 +263,9 @@ export class Match {
         r.pose = { now: p, prev: r.pose && dt < 0.6 ? r.pose.now : p, t: this.now, dt: Math.max(0.05, dt) };
         return;
       }
+      case 'ward':
+        if (r) r.shieldUntil = this.now + Math.min(BOLT.shieldS, Math.max(0, num(m.s)));
+        return;
       case 'go': return this.hearRound(m.r);
       case 'shot': {
         const s: Incoming = { id: String(m.id), by: m.from, big: !!m.big, start: this.now, dur: Math.min(6, Math.max(0.1, num(m.dur, 1))), atMe: m.to === this.id };
@@ -311,6 +317,7 @@ export class Match {
       pose: old?.pose ?? null,
       look: old?.look ?? null,
       tags: num(m.mk),
+      shieldUntil: old?.shieldUntil ?? 0,
       seen: this.now,
     });
     if (!old) {

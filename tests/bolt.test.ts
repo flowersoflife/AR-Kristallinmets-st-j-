@@ -180,11 +180,15 @@ describe('taikapallojen moninpeli', () => {
     const { ms: [a, b], run } = table('a', 'b');
     const id = a.shoot('b', 0.5, true)!;
     expect(b.raiseShield()).toBe(true);
+    const seen = () => a.rivals.get('b')!.shieldUntil;
+    const until = seen();
+    expect(until).toBeGreaterThan(0); // kaveri näkee kilven
     expect(b.shoot('a', 1, false)).toBeNull();
     a.hit(id, 'b', true);
     expect(b.hp).toBe(100);
     expect(a.score).toBe(0);
     run(2);
+    expect(seen()).toBe(until); // tilaviesti ei pidennä eikä pyyhi kilpeä
     expect(b.raiseShield()).toBe(false);
     a.hit(a.shoot('b', 0.5, true)!, 'b', true);
     expect(b.hp).toBe(55);

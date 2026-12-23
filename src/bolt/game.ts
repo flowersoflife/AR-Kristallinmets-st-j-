@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { type LatLon, bearingDeg, distanceM } from '../core/geo';
 import { coverFov } from '../game/alignment';
 import type { Sound } from '../games/audio';
-import { Glow, Particles, clamp, rgb, runeCircle, shared } from '../games/fx';
+import { Glow, Particles, clamp, premultMat, rgb, runeCircle, shared } from '../games/fx';
 import type { Hud, Result } from '../games/hud';
 import { GyroView, type RoomView } from '../room/view';
 import type { OrientationTracker } from '../sensors/orientation';
@@ -53,6 +53,7 @@ interface Figure {
   hat: THREE.Group;
   ring: ReturnType<typeof runeCircle>;
   mat: THREE.MeshLambertMaterial;
+  shield: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   pos: THREE.Vector3;
   seen: boolean;
   shake: number;
@@ -481,9 +482,10 @@ export class BoltGame implements MatchEvents {
     const ring = runeCircle(HEX(color), 0.75);
     ring.position.y = 0;
     const group = new THREE.Group();
-    group.add(hat, ring);
+    const shield = shieldBubble();
+    group.add(hat, ring, shield);
     this.root.add(group);
-    f = { group, hat, ring, mat, pos: new THREE.Vector3(), seen: false, shake: 0 };
+    f = { group, hat, ring, mat, shield, pos: new THREE.Vector3(), seen: false, shake: 0 };
     this.figures.set(key, f);
     return f;
   }
@@ -542,6 +544,13 @@ export class BoltGame implements MatchEvents {
     f.ring.position.y = -half + 0.03;
     f.ring.material.uniforms.uP.value = down ? 0.25 : 1;
     f.mat.emissiveIntensity = 0.35 + f.shake;
+    const up = (this.match.rivals.get(key)?.shieldUntil ?? 0) > performance.now() / 1000 && !down;
+    const u = f.shield.material.uniforms;
+    u.uP.value += ((up ? 1 : 0) - u.uP.value) * (1 - Math.exp(-dt * 16));
+    u.uHit.value = Math.max(0, u.uHit.value - dt * 2.5);
+    f.shield.visible = u.uP.value > 0.02;
+    f.shield.scale.set(0.8, half + 0.3, 0.8);
+    if (up) label += '  kilpi';
     this.c.hud.mark(key, tmp2.copy(f.pos).setY(f.pos.y + half + 0.42), label, this.c.view.camera, edge, color);
   }
 
@@ -669,6 +678,11 @@ export class BoltGame implements MatchEvents {
   landed(who: Rival | undefined, result: 'hit' | 'block' | 'down' | 'safe', points: number): void {
     const { hud, sound } = this.c;
     const n = who?.name ?? 'Kaveri';
+    if (result === 'block' && who) {
+      const f = this.figures.get(who.id);
+      if (f) f.shield.material.uniforms.uHit.value = 1;
+      sound.note(1200, 0.15, 0.5, 'triangle');
+    }
     if (result === 'block') return hud.toast(`${n} torjui kilvellä`, 1.6);
     if (result === 'safe') return hud.toast(`${n} on hetken suojassa`, 1.6);
     navigator.vibrate?.(60);
@@ -731,6 +745,26 @@ export class BoltGame implements MatchEvents {
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 const tmp3 = new THREE.Vector3();
+
+/** Pelaajan ympärille nouseva kupla: reunat hohtavat ja pinnalla kiertää valojuovia. uHit = torjunnan välähdys. */
+function shieldBubble(): Figure['shield'] {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 32, 24),
+    premultMat(
+      `varying vec3 vP; varying float vR; void main(){ vP=position; vec4 w=modelMatrix*vec4(position,1.);
+        vec3 n=normalize((modelMatrix*vec4(normal/vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),dot(modelMatrix[1].xyz,modelMatrix[1].xyz),dot(modelMatrix[2].xyz,modelMatrix[2].xyz)),0.)).xyz);
+        vR=1.-abs(dot(n,normalize(uCam-w.xyz))); gl_Position=projectionMatrix*viewMatrix*w; }`,
+      `uniform float uP,uHit; varying vec3 vP; varying float vR; void main(){
+        float a=atan(vP.z,vP.x); float l=pow(.5+.5*sin(a*6.+vP.y*9.-uT*5.),12.)*.35;
+        float i=pow(vR,2.2)*1.3+.16+l+uHit*.9; gl_FragColor=vec4(vec3(.45,.82,1.)*i,.22+.3*vR)*uP; }`,
+      { uP: { value: 0 }, uHit: { value: 0 } },
+      { side: THREE.FrontSide },
+    ),
+  );
+  m.renderOrder = 35;
+  m.visible = false;
+  return m;
+}
 
 function button(cls: string, text: string): HTMLButtonElement {
   const b = document.createElement('button');
