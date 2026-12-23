@@ -198,6 +198,12 @@ export class Home {
     return 0;
   }
 
+  /** Hipooko säteen r pallo huonekalua, seinää tai kattoa. */
+  tight(p: P3, r: number): boolean {
+    const { x, y, z } = p;
+    if (y > this.height - r || !this.inside({ x: x + r, z }) || !this.inside({ x: x - r, z }) || !this.inside({ x, z: z + r }) || !this.inside({ x, z: z - r })) return true;
+    return this.isSolid(x, y, z) || this.isSolid(x, y - r, z) || this.isSolid(x, y + r, z) || this.isSolid(x + r, y, z) || this.isSolid(x - r, y, z) || this.isSolid(x, y, z + r) || this.isSolid(x, y, z - r);
+  }
   /** Ensimmäinen este säteellä: huonekalu, seinä, lattia tai katto. */
   cast(o: P3, d: P3, max = 14): RoomHit | null {
     const shell = this.inside(o) ? hitRoom(this.corners, this.height, o, d) : null;
@@ -368,6 +374,8 @@ export class Home {
     if (s < 0 || g < 0) return null;
     const cost = new Float32Array(nx * nz).fill(Infinity);
     const from = new Int32Array(nx * nz).fill(-1);
+    // Käsitelty ruutu ei palaa jonoon. Muuten pyöristys kasvattaisi jonoa rajatta.
+    const done = new Uint8Array(nx * nz);
     const heap = new Heap();
     const gx = g % nx;
     const gz = Math.floor(g / nx);
@@ -376,6 +384,8 @@ export class Home {
     heap.push(s, h(s));
     while (heap.size) {
       const c = heap.pop();
+      if (done[c]) continue;
+      done[c] = 1;
       if (c === g) break;
       const cx = c % nx;
       const cz = Math.floor(c / nx);
@@ -385,7 +395,7 @@ export class Home {
         if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
         const n = x + z * nx;
         const cl = this.clear[n];
-        if (cl < r) continue;
+        if (cl < r || done[n]) continue;
         // Kapeikossa kulkeminen maksaa hieman enemmän, jotta reitti ei viistä huonekaluja.
         const w = cost[c] + DL[k] * (1 + 0.6 * Math.max(0, 1 - (cl - r) / 0.2));
         if (w >= cost[n]) continue;

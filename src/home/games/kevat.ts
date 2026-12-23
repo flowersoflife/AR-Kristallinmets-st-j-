@@ -214,14 +214,14 @@ const s1 = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 
 /** Kolmiulotteinen valtakenttä huoneen pintojen lähellä. */
-class Field {
+export class Field {
   readonly nx: number;
   readonly ny: number;
   readonly nz: number;
   readonly v: Float32Array;
   private readonly want: Float32Array;
   private readonly bytes: Uint8Array;
-  private readonly shell: Int32Array;
+  readonly shell: Int32Array;
   private readonly tex: THREE.Data3DTexture;
   /** Ylöspäin olevat ruudut, joista pisteet lasketaan. */
   readonly tops: { p: P3; f: number }[] = [];
@@ -240,22 +240,43 @@ class Field {
     this.v = new Float32Array(n);
     this.want = new Float32Array(n);
     this.bytes = new Uint8Array(n).fill(128);
-    // Vain pintojen lähellä olevat ruudut lasketaan.
-    const list: number[] = [];
-    const near = (x: number, y: number, z: number): boolean => {
-      if (y < 0.13) return true;
-      // Pöytälevy voi olla vain muutaman sentin paksuinen, joten naapurusto käydään läpi viiden sentin askelin.
-      for (let a = -0.1; a < 0.11; a += 0.05) for (let c = -0.1; c < 0.11; c += 0.05) for (let b = -0.1; b < 0.11; b += 0.05) if (home.isSolid(x + a, y + b, z + c)) return true;
-      if (y > 1.5) return false;
-      for (const [a, c] of [[0.13, 0], [-0.13, 0], [0, 0.13], [0, -0.13]]) if (!home.inside({ x: x + a, z: z + c })) return true;
-      return false;
+    // Vain pintojen lähellä olevat ruudut lasketaan. Väri luetaan pinnalta viereisten ruutujen väliltä, joten mukaan
+    // otetaan jokaisen näkyvän pinnan ympäriltä kaikki ruudut, joista lukema voi tulla.
+    const near = new Uint8Array(n);
+    const span = (v: number, r: number, m: number): [number, number] => [Math.max(0, Math.ceil(v - r)), Math.min(m - 1, Math.floor(v + r))];
+    const mark = (x: number, y: number, z: number, rx: number, ry: number, rz: number): void => {
+      const [i0, i1] = span((x - this.x0) / CS - 0.5, rx / CS, this.nx);
+      const [j0, j1] = span(y / CS + 0.5, ry / CS, this.ny);
+      const [k0, k1] = span((z - this.z0) / CS - 0.5, rz / CS, this.nz);
+      for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) near[i + this.nx * (j + this.ny * k)] = 1;
     };
-    for (let k = 0; k < this.nz; k++) for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) {
+    const flat = home.nx * home.nz;
+    const { solid } = d;
+    for (let v = 0; v < solid.length; v++) {
+      if (!solid[v]) continue;
+      const c = v % flat;
+      const k = (v - c) / flat;
+      const i = c % home.nx;
+      const j = (c - i) / home.nx;
+      const x = (i > 0 && !solid[v - 1]) || (i < home.nx - 1 && !solid[v + 1]);
+      const z = (j > 0 && !solid[v - home.nx]) || (j < home.nz - 1 && !solid[v + home.nx]);
+      const y = !solid[v + flat] || (k > 0 && !solid[v - flat]);
+      if (!x && !y && !z) continue;
+      const q = home.at(c);
+      mark(q.x, (k + 0.5) * 0.05, q.z, x ? 0.19 : 0.13, y ? 0.19 : 0.13, z ? 0.19 : 0.13);
+    }
+    const wall = (x: number, z: number): boolean => [[0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]].some(([a, c]) => !home.inside({ x: x + a, z: z + c }));
+    const list: number[] = [];
+    for (let k = 0; k < this.nz; k++) for (let i = 0; i < this.nx; i++) {
       const x = this.x0 + (i + 0.5) * CS;
       const z = this.z0 + (k + 0.5) * CS;
-      const y = (j - 0.5) * CS;
-      const some = home.inside({ x, z }) || home.inside({ x: x + 0.12, z }) || home.inside({ x: x - 0.12, z }) || home.inside({ x, z: z + 0.12 }) || home.inside({ x, z: z - 0.12 });
-      if (some && near(x, y, z)) list.push(i + this.nx * (j + this.ny * k));
+      if (![[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].some(([a, c]) => home.inside({ x: x + a, z: z + c }))) continue;
+      const side = wall(x, z);
+      for (let j = 0; j < this.ny; j++) {
+        const y = (j - 0.5) * CS;
+        const id = i + this.nx * (j + this.ny * k);
+        if (near[id] || y < 0.13 || (side && y <= 1.5)) list.push(id);
+      }
     }
     this.shell = Int32Array.from(list);
     this.tex = new THREE.Data3DTexture(this.bytes, this.nx, this.ny, this.nz);

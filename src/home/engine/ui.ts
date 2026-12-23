@@ -94,9 +94,9 @@ export class Ui {
   private readonly live = new Map<string, { el: HTMLElement; seen: boolean; html: string; w: number }>();
   private readonly chips = new Map<string, { el: HTMLElement; v: HTMLElement; bar?: HTMLElement; val: string }>();
   private readonly tools = new Map<string, ToolEl>();
-  private pops: { el: HTMLElement; p: P3; t: number; w: number }[] = [];
+  private pops: { el: HTMLElement; p: P3; t: number; w: number; x: number; y: number; lift: number }[] = [];
   /** Ruudun reunassa jo olevat nuolilaput: seuraava siirtyy niiden alle. */
-  private edges: { x: number; y: number }[] = [];
+  private edges: { el: HTMLElement; id: string; n: number; x: number; y: number }[] = [];
   private tipT = 0;
   /** Vapaa alue mittarien ja alareunan korttien välissä (px). */
   private top = 0;
@@ -285,11 +285,20 @@ export class Ui {
       const right = -st.gaze.z * dx + st.gaze.x * dz > 0;
       const below = q && q.x > 0 && q.x < W && q.y >= this.low;
       const above = q && q.x > 0 && q.x < W && q.y <= this.top;
+      const dir = below ? 'down' : above ? 'up' : right ? 'right' : 'left';
+      m.el.dataset.dir = dir;
+      // Samanlaiset laput samalla sivulla yhdistyvät yhdeksi, jossa on lukumäärä.
+      const id = below || above ? key : `${dir}/${cls}/${html}`;
+      const twin = this.edges.find((e) => e.id === id);
+      if (twin) {
+        twin.n++;
+        m.el.hidden = true;
+        return;
+      }
       x = below || above ? Math.min(W - m.w - 18, Math.max(m.w + 18, x)) : right ? W - 34 : 34;
       y = below ? this.low - 16 : above ? this.top + 18 : Math.min(H * 0.7, this.low - 24, Math.max(H * 0.25, this.top + 24, q ? y : H * 0.42));
-      m.el.dataset.dir = below ? 'down' : above ? 'up' : right ? 'right' : 'left';
       for (let i = 0; i < 6 && this.edges.some((e) => Math.abs(e.x - x) < 80 && Math.abs(e.y - y) < 34); i++) y += above ? 36 : below ? -36 : y > H * 0.55 ? -36 : 36;
-      this.edges.push({ x, y });
+      this.edges.push({ el: m.el, id, n: 1, x, y });
     }
     if (on) x = Math.min(W - m.w - 5, Math.max(m.w + 5, x));
     m.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
@@ -299,7 +308,7 @@ export class Ui {
     if (this.pops.length > 14) this.pops.shift()?.el.remove();
     const el = h(`div.hk-pop${cls ? '.' + cls : ''}`, text);
     this.marks.append(el);
-    this.pops.push({ el, p: { ...p }, t: 0, w: el.offsetWidth / 2 });
+    this.pops.push({ el, p: { ...p }, t: 0, w: el.offsetWidth / 2, x: 0, y: 0, lift: -1 });
   }
 
   /** Ruudun lopussa: vanhentuneet laput pois ja leijuvat tekstit eteenpäin. */
@@ -324,6 +333,7 @@ export class Ui {
       }
       m.seen = false;
     }
+    for (const e of this.edges) e.el.dataset.n = e.n > 1 ? ` ×${e.n}` : '';
     this.edges.length = 0;
     this.pops = this.pops.filter((p) => {
       p.t += dt;
@@ -334,7 +344,16 @@ export class Ui {
       const q = st.project({ x: p.p.x, y: p.p.y + p.t * 0.12, z: p.p.z });
       const x = q ? Math.min(innerWidth - p.w - 6, Math.max(p.w + 6, q.x)) : 0;
       p.el.hidden = !q || Math.abs(x - q.x) > p.w + 30;
-      if (q) p.el.style.transform = `translate(${x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%) scale(${(p.t < 0.12 ? 0.5 + p.t * 5 : 1.1 - Math.min(0.1, (p.t - 0.12) * 0.5)).toFixed(2)})`;
+      if (q) {
+        if (p.lift < 0) {
+          // Uusi teksti nousee samassa paikassa jo olevien yläpuolelle.
+          p.lift = 0;
+          for (let i = 0; i < 4 && this.pops.some((o) => o !== p && o.lift >= 0 && !o.el.hidden && Math.abs(o.x - x) < o.w + p.w && Math.abs(o.y - q.y + p.lift) < 24); i++) p.lift += 25;
+        }
+        p.x = x;
+        p.y = q.y - p.lift;
+        p.el.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%) scale(${(p.t < 0.12 ? 0.5 + p.t * 5 : 1.1 - Math.min(0.1, (p.t - 0.12) * 0.5)).toFixed(2)})`;
+      }
       p.el.style.opacity = String(Math.min(1, (1.1 - p.t) * 3));
       return true;
     });

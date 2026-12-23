@@ -211,7 +211,12 @@ class Heist implements Run {
     }
 
     // Herkkujen paikat huonekaluilla ja lattialla, kaukana ovesta.
-    const all = pickSites(home, { min: 6, max: 14, r: 0.075, gap: 0.55, floor: 5, isles: 2 }).filter((q) => q.y < 1.55);
+    // Pelaaja kävelee itse, joten jokaiseen paikkaan on päästävä lattialta käsivarren päähän.
+    const near = (p: P3) => {
+      const c = home.nearestFree(p, 0.15);
+      return c < 0 || dist2(home.at(c), p) < 0.75;
+    };
+    const all = pickSites(home, { min: 6, max: 14, r: 0.075, gap: 0.55, floor: 5, isles: 2, ok: near }).filter((q) => q.y < 1.55);
     for (const far of [1.15, 0.9, 0.65]) {
       const list = all.filter((q) => dist2(q, this.nest) > far);
       if (list.length < 5 && far > 0.7) continue;

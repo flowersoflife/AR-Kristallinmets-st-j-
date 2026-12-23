@@ -144,11 +144,11 @@ export interface Site extends P3 {
  * Valitsee huoneen muodoista pelipaikat: ensin huonekalut, sitten lattia ja lopuksi leijuvat saaret,
  * jotta peli toimii myös lähes tyhjässä huoneessa.
  */
-export function pickSites(home: Home, o: { min: number; max: number; r: number; gap: number; floor?: number; isles?: number; low?: number }): Site[] {
+export function pickSites(home: Home, o: { min: number; max: number; r: number; gap: number; floor?: number; isles?: number; low?: number; ok?: (p: P3) => boolean }): Site[] {
   const out: Site[] = [];
   const far = (p: P3, gap: number): boolean => out.every((q) => Math.hypot(q.x - p.x, (q.y - p.y) * 0.9, q.z - p.z) > gap);
   const add = (p: P3, r: number, platform: Platform | null, kind: Site['kind'], gap = o.gap): boolean => {
-    if (out.length >= o.max || !far(p, gap)) return false;
+    if (out.length >= o.max || !far(p, gap) || o.ok?.(p) === false) return false;
     out.push({ x: p.x, y: p.y, z: p.z, r, platform, kind });
     return true;
   };

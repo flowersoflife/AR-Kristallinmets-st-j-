@@ -83,8 +83,8 @@
 @keyframes hk-full { to { filter: brightness(1.35); } }
 .hk-mark.t0 { --t: #8f897b; } .hk-mark.t1 { --t: #e8432f; } .hk-mark.t2 { --t: #559f34; } .hk-mark.t3 { --t: #3f97e4; } .hk-mark.t4 { --t: #9a55e0; }
 .hk-mark.bare { background: none; box-shadow: none; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
-.hk-mark.off::after { font-size: 1.2em; }
-.hk-mark.off[data-dir=right]::after { content: ' ▶'; }
+.hk-mark.off::after { content: attr(data-n); }
+.hk-mark.off[data-dir=right]::after { content: attr(data-n) ' ▶'; }
 .hk-mark.off[data-dir=left]::before { content: '◀ '; }
 .hk-mark.off[data-dir=up]::before { content: '▲ '; }
 .hk-mark.off[data-dir=down]::before { content: '▼ '; }

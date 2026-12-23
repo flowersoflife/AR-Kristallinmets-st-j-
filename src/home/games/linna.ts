@@ -25,6 +25,12 @@ const ELEV = { suora: (17 * Math.PI) / 180, kaari: (50 * Math.PI) / 180 };
 type Bow = keyof typeof ELEV;
 const VMIN = 0.7;
 const VMAX = 3.7;
+/** Ammuksen paksuus huonekaluja vasten (m) ja pisin järkevä matka linnojen välillä. */
+const THICK = 0.034;
+const FAR = 3.4;
+/** Kierros, josta alkaen pommeja jaetaan lisää. */
+const RUSH = 13;
+const CALM: P3 = { x: 0, y: 0, z: 0 };
 
 interface Foe {
   name: string;
@@ -141,7 +147,7 @@ function findSeats(home: Home, f: Fort): Seat[] {
       if (best) list.push(best);
     }
     // Lattialla linna saa olla reunalla, jotta keskelle jää tilaa kävellä.
-    list.sort((a, b) => b.score - a.score + (floor ? (Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z)) * 0.12 : 0));
+    list.sort((a, b) => b.score - a.score + (floor ? (Math.min(1.8, Math.hypot(b.x, b.z)) - Math.min(1.8, Math.hypot(a.x, a.z))) * 0.12 : 0));
     let n = 0;
     for (const s of list) {
       if (n >= (floor ? 3 : 2)) break;
@@ -184,31 +190,57 @@ function throwAt(p: P3, to: P3, el: number, w: P3, out = new THREE.Vector3()): T
   }
   return out;
 }
-/** Pääseekö ammus paikasta toiseen osumatta huonekaluihin. */
+/** Pääseekö ammus paikasta toiseen osumatta huonekaluihin, seiniin tai kattoon. */
 function lane(home: Home, p: P3, to: P3): boolean {
-  const a = new THREE.Vector3();
   const b = new THREE.Vector3();
-  const d = new THREE.Vector3();
-  const calm = { x: 0, y: 0, z: 0 };
   for (const el of [ELEV.kaari, ELEV.suora]) {
-    const v = throwAt(p, to, el, calm);
+    const v = throwAt(p, to, el, CALM);
     if (!v) continue;
-    a.set(p.x, p.y, p.z);
+    const step = 0.045 / v.length();
     let ok = true;
-    for (let t = 0.05; t < 3; t += 0.05) {
-      Yard.at(p, v, calm, t, b);
+    for (let t = step; ok && t < 5; t += step) {
+      Yard.at(p, v, CALM, t, b);
       if (Math.hypot(b.x - to.x, b.z - to.z) < 0.16) break;
-      d.subVectors(b, a);
-      const l = d.length();
-      if (home.cast(a, d.divideScalar(l), l)) {
-        ok = false;
-        break;
-      }
-      a.copy(b);
+      ok = !home.tight(b, THICK);
     }
     if (ok) return true;
   }
   return false;
+}
+/** Mahtuuko katapultti tähän: tilaa ampujalle ja varrelle. */
+const roomy = (home: Home, x: number, y: number, z: number, r: number): boolean =>
+  home.inside({ x: x + 0.13, z }) && home.inside({ x: x - 0.13, z }) && home.inside({ x, z: z + 0.13 }) && home.inside({ x, z: z - 0.13 }) &&
+  [0.06, 0.16, 0.26].every((h) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => !home.isSolid(x + a, y + h, z + b)));
+
+type Post = P3 & { isle: boolean; clear: boolean };
+/**
+ * Katapultin paikka linnan vieressä: pinnalla, jos siltä pääsee ampumaan, muuten pienellä saarella linnan sivulla tai
+ * yläpuolella. clear = lentorata vastustajan linnaan on vapaa. ok = muut ehdot paikalle.
+ */
+function post(home: Home, seat: Seat, f: Fort, u: number, foe: Seat, ok: (p: P3) => boolean = () => true): Post {
+  const to = Math.atan2(foe.x - seat.x, foe.z - seat.z);
+  // Sekä linnan yläosaan että alimpiin kristalleihin pitää päästä.
+  const open = (x: number, y: number, z: number) => [3, 1].every((h) => lane(home, { x, y: y + 0.12, z }, { x: foe.x, y: foe.y + h * u, z: foe.z }));
+  const [rx, rz] = [f.hx * u, f.hz * u];
+  const spots = [90, -90, 65, -65, 115, -115, 40, -40, 145, -145, 0, 180].map((d) => {
+    const a = to + (d * Math.PI) / 180;
+    const l = a - seat.yaw;
+    return { x: Math.sin(a), z: Math.cos(a), e: Math.min(rx / Math.max(1e-3, Math.abs(Math.sin(l))), rz / Math.max(1e-3, Math.abs(Math.cos(l)))) };
+  });
+  let at: Post | null = null;
+  for (const air of [false, true]) for (const more of air ? [0.09, 0.13, 0.24] : [0.09, 0.13]) for (const q of spots) {
+    const x = seat.x + q.x * (q.e + more);
+    const z = seat.z + q.z * (q.e + more);
+    const y = seat.y + (air ? 0.02 : 0);
+    if (!air && (seat.kind === 'isle' || ![[0, 0], [0.055, 0], [-0.055, 0], [0, 0.055], [0, -0.055]].every(([a, b]) => home.platformAt(x + a, z + b, seat.y + 0.03, 0.05) === seat.platform))) continue;
+    if (!roomy(home, x, y, z, 0.06) || !ok({ x, y, z })) continue;
+    const clear = open(x, y, z);
+    if (clear) return { x, y, z, isle: air, clear };
+    at ??= { x, y, z, isle: air, clear };
+  }
+  const y = seat.y + f.h * u + 0.12;
+  const clear = roomy(home, seat.x, y, seat.z, 0.06) && ok({ x: seat.x, y, z: seat.z }) && open(seat.x, y, seat.z);
+  return clear || !at ? { x: seat.x, y, z: seat.z, isle: true, clear } : at;
 }
 
 // ---- Huoneen maalaus: seinien reiät, noki, lumiroiskeet ja linnojen pihat ----
@@ -327,6 +359,7 @@ type Phase = 'place' | 'rise' | 'aim' | 'fire' | 'fly' | 'mend' | 'over';
 
 const V0 = new THREE.Vector3();
 const V1 = new THREE.Vector3();
+const V2 = new THREE.Vector3();
 const M0 = new THREE.Matrix4();
 const Q0 = new THREE.Quaternion();
 const E0 = new THREE.Euler();
@@ -388,19 +421,15 @@ class War implements Run {
     st.setMood({ ...MOODS.dusk, dark: 0.26, sun: 2.1, sunColor: '#ffcf9a' });
     void loadPhysics();
     // Enintään kahdeksan paikkaa, mahdollisimman erilaiset ensin.
-    const all = findSeats(home, fort(this.lv.mine)).filter((s) => this.rivals(s).length >= this.lv.foes.length || s.kind === 'isle');
+    const found = findSeats(home, fort(this.lv.mine));
+    const good = found.filter((s) => this.match(s));
+    const all = good.length ? good : found;
     this.seats = [];
     for (const gap of [1.25, 1, 0.85]) for (const s of all) {
       const same = this.seats.filter((q) => q.platform === s.platform).length;
       if (this.seats.length < 8 && !this.seats.includes(s) && (gap < 1 || !same) && this.seats.every((q) => Math.hypot(q.x - s.x, (q.y - s.y) * 0.7, q.z - s.z) > gap)) this.seats.push(s);
     }
-    for (const s of this.seats) {
-      const g = new Rig(st.toys, 'torni3', RED, 4.2 * s.u);
-      g.look(5, 0.3);
-      g.pos.set(s.x, s.y, s.z);
-      g.yaw = s.yaw;
-      this.ghosts.push(g);
-    }
+    for (const s of this.seats) this.ghost(s);
     st.handler = { down: (t) => this.down(t), move: (t) => this.move(t), up: () => this.up(), tap: (t) => this.tap(t) };
     ui.onTool = (id) => this.tool(id);
     ui.title(this.lv.name, this.lv.goal);
@@ -408,37 +437,102 @@ class War implements Run {
   }
 
   // ---- Paikan valinta ----
-  /** Paikat, joihin vastustajan linna mahtuu ja joista tähän paikkaan voi ampua. */
-  private readonly foeSeats = new Map<FortId, Seat[]>();
-  private rivals(s: Seat, taken: Seat[] = [], f = this.lv.foes[0].fort): Seat[] {
-    const { home } = this.c;
-    let list = this.foeSeats.get(f);
-    if (!list) this.foeSeats.set(f, (list = findSeats(home, fort(f))));
-    const all = [s, ...taken];
-    return list
-      .filter((q) => all.every((a) => Math.hypot(a.x - q.x, a.z - q.z) > 1.0))
-      .map((q) => {
-        const d = Math.hypot(q.x - s.x, q.z - s.z);
-        const up = (a: Seat) => ({ x: a.x, y: a.y + a.u * 4, z: a.z });
-        const free = (lane(home, up(s), up(q)) ? 1 : 0) + (lane(home, up(q), up(s)) ? 1 : 0);
-        return { q, score: free * 1.6 - Math.abs(d - 2) * 0.8 + Math.min(q.u, s.u) * 22 + (q.kind === 'thing' ? 0.5 : q.kind === 'isle' ? -0.25 : 0) };
-      })
-      .sort((a, b) => b.score - a.score)
-      .map((x) => x.q);
+  private ghost(s: Seat): void {
+    const g = new Rig(this.c.st.toys, 'torni3', RED, 4.2 * s.u);
+    g.look(5, 0.3);
+    g.pos.set(s.x, s.y, s.z);
+    g.yaw = s.yaw;
+    this.ghosts.push(g);
   }
+  /** Paikat, joihin vastustajan linna mahtuu. */
+  private readonly foeSeats = new Map<FortId, Seat[]>();
+  /** Kelpaako pari: sopiva matka ja vapaa lentorata kumpaankin suuntaan. */
+  private pair(s: Seat, q: Seat, f: Fort): boolean {
+    const { home } = this.c;
+    const u = Math.min(s.u, q.u);
+    const d = Math.hypot(q.x - s.x, q.z - s.z);
+    return d > 1 && d < FAR && post(home, s, fort(this.lv.mine), u, q).clear && post(home, q, f, u, s).clear;
+  }
+  /** Paras vastustajan paikka linnalle s: ensin huonekalut, sitten s:n lähelle tehty uusi paikka. */
+  private rival(s: Seat, taken: Seat[], id: FortId): Seat | null {
+    const { home } = this.c;
+    const f = fort(id);
+    let list = this.foeSeats.get(id);
+    if (!list) this.foeSeats.set(id, (list = findSeats(home, f)));
+    const all = [s, ...taken];
+    const score = (q: Seat) => -Math.abs(Math.hypot(q.x - s.x, q.z - s.z) - 2) * 0.8 + Math.min(q.u, s.u) * 22 + (q.kind === 'thing' ? 0.5 : q.kind === 'isle' ? -0.25 : 0);
+    const best = list
+      .filter((q) => all.every((a) => Math.hypot(a.x - q.x, a.z - q.z) > 1))
+      .sort((a, b) => score(b) - score(a))
+      .find((q) => this.pair(s, q, f));
+    return best ?? this.nearby(s, taken, f);
+  }
+  /** Isossa salissa tai ahtaassa huoneessa vastustaja saa paikan läheltä: lattialta tai leijuvalta saarelta. */
+  private nearby(s: Seat, taken: Seat[], f: Fort): Seat | null {
+    const { home } = this.c;
+    const r = Math.hypot(f.hx, f.hz) * 0.046 + 0.1;
+    const ring = [...home.floor.cells]
+      .filter((c, i) => i % 9 === 0 && home.clear[c] > 0.16)
+      .map((c) => ({ c, p: home.at(c), d: 0 }))
+      .filter((q) => (q.d = Math.hypot(q.p.x - s.x, q.p.z - s.z)) > 1.05 && q.d < 3 && taken.every((a) => Math.hypot(a.x - q.p.x, a.z - q.p.z) > 1))
+      .sort((a, b) => Math.abs(a.d - 1.9) - Math.abs(b.d - 1.9));
+    let tries = 0;
+    for (const { c, p } of ring) {
+      const yaw = Math.atan2(s.x - p.x, s.z - p.z);
+      const u = 0.052;
+      let q: Seat | null = null;
+      if (fits(home, home.floor, p.x, p.z, yaw, f.hx * u, f.hz * u, f.h * u)) q = { x: p.x, y: 0, z: p.z, yaw, u, platform: home.floor, kind: 'floor' };
+      else if (home.clear[c] > r) q = { x: p.x, y: Math.min(home.height - 1.1, [1.05, 0.75, 1.3][tries % 3]), z: p.z, yaw, u: 0.046, platform: null, kind: 'isle' };
+      if (!q) continue;
+      if (this.pair(s, q, f)) return q;
+      if (++tries > 40) break;
+    }
+    return null;
+  }
+  /** Vastustajien paikat, jos pelaajan linna on kohdassa s; null, jos sieltä ei pääse ampumaan kaikkia. */
+  private match(s: Seat): Seat[] | null {
+    const have = this.matched.get(s);
+    if (have !== undefined) return have;
+    let out: Seat[] | null = [];
+    for (const f of this.lv.foes) {
+      const q = this.rival(s, out, f.fort);
+      if (!q) {
+        out = null;
+        break;
+      }
+      out.push(q);
+    }
+    this.matched.set(s, out);
+    return out;
+  }
+  private readonly matched = new Map<Seat, Seat[] | null>();
+  /** Kaksinpelissä toisen pelaajan mahdolliset paikat. */
+  private second: Seat[] | null = null;
+
   private choose(s: Seat): void {
     const { c } = this;
     this.picked.push(s);
     c.snd.sfx('place');
     if (c.duo && this.picked.length < 2) {
       this.pickN = 1;
+      const f = fort(this.lv.foes[0].fort);
+      this.second = this.seats.filter((q) => q !== s && this.pair(s, q, f));
+      if (!this.second.length) {
+        const q = this.nearby(s, [], f) ?? this.seats.find((o) => o !== s);
+        if (q) {
+          this.second = [q];
+          if (!this.seats.includes(q)) {
+            this.seats.push(q);
+            this.ghost(q);
+          }
+        }
+      }
       c.ui.say('Sininen pelaaja: valitse sinä nyt oma paikkasi.', 0, 'tytto');
       return;
     }
-    if (!c.duo) for (const f of this.lv.foes) {
-      const list = this.rivals(s, this.picked.slice(1), f.fort);
-      const q = list[0] ?? findSeats(c.home, fort(f.fort)).sort((a, b) => Math.hypot(b.x - s.x, b.z - s.z) - Math.hypot(a.x - s.x, a.z - s.z))[0];
-      this.picked.push(q);
+    if (!c.duo) {
+      const far = (id: FortId) => [...(this.foeSeats.get(id) ?? findSeats(c.home, fort(id)))].sort((a, b) => Math.hypot(b.x - s.x, b.z - s.z) - Math.hypot(a.x - s.x, a.z - s.z))[0];
+      this.picked.push(...(this.match(s) ?? this.lv.foes.map((f) => far(f.fort))));
     }
     for (const g of this.ghosts) g.remove();
     this.ghosts.length = 0;
@@ -454,8 +548,8 @@ class War implements Run {
     this.yard = new Yard(R, home, st.toys, u);
     this.yard.onBreak = (b) => this.broken(b);
     this.yard.onBall = (s, room, b) => this.landed(s, room, b);
-    // Tietokoneen yksi laukaus ei saa ratkaista koko ottelua.
-    this.yard.guard = (b) => b.fort === 0 && b.mat === 'gem' && !this.c.duo && !!this.shot?.side.id && this.took >= 1;
+    // Oma laukaus ei riko omia kristalleja, eikä tietokoneen yksi laukaus saa ratkaista koko ottelua.
+    this.yard.guard = (b) => b.mat === 'gem' && !!this.shot && (b.fort === this.shot.side.id || (b.fort === 0 && !this.c.duo && this.took >= 1));
     this.yard.through = (h) => h.kind === 'wall' && this.works.isHole(h.wall, h.point);
     const { lv } = this;
     this.picked.forEach((seat, i) => {
@@ -507,36 +601,12 @@ class War implements Run {
     const u = this.yard!.u;
     const size = 0.17;
     const aim = { x: foe.x, y: foe.y + 3 * u, z: foe.z };
-    const free = (x: number, y: number, z: number, r: number): boolean =>
-      home.inside({ x: x + 0.13, z }) && home.inside({ x: x - 0.13, z }) && home.inside({ x, z: z + 0.13 }) && home.inside({ x, z: z - 0.13 }) &&
-      [0.06, 0.16, 0.26].every((h) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => !home.isSolid(x + a, y + h, z + b))) &&
+    const others = (x: number, y: number, z: number): boolean =>
       this.sides.every((o) => o.engines.every((e) => Math.hypot(e.at.x - x, e.at.y - y, e.at.z - z) > 0.3)) &&
-      this.sides.every((o) => o === s && main ? true : Math.hypot(o.seat.x - x, o.seat.z - z) > Math.hypot(o.fort.hx, o.fort.hz) * u + 0.16 || Math.abs(o.seat.y - y) > 0.5);
+      this.sides.every((o) => (o === s && main) || Math.hypot(o.seat.x - x, o.seat.z - z) > Math.hypot(o.fort.hx, o.fort.hz) * u + 0.16 || Math.abs(o.seat.y - y) > 0.5);
     let at: (P3 & { isle: boolean }) | null = null;
-    if (main) {
-      const seat = s.seat;
-      const to = Math.atan2(foe.x - seat.x, foe.z - seat.z);
-      const [rx, rz] = [s.fort.hx * u, s.fort.hz * u];
-      const spots = [90, -90, 65, -65, 115, -115, 40, -40, 145, -145, 0, 180].map((d) => {
-        const a = to + (d * Math.PI) / 180;
-        const l = a - seat.yaw;
-        const e = Math.min(rx / Math.max(1e-3, Math.abs(Math.sin(l))), rz / Math.max(1e-3, Math.abs(Math.cos(l))));
-        return { x: Math.sin(a), z: Math.cos(a), e };
-      });
-      search: for (const air of [false, true]) for (const more of [0.09, 0.13]) for (const q of spots) {
-        const x = seat.x + q.x * (q.e + more);
-        const z = seat.z + q.z * (q.e + more);
-        const y = seat.y + (air ? 0.02 : 0);
-        if (!air && (seat.kind === 'isle' || ![[0, 0], [0.055, 0], [-0.055, 0], [0, 0.055], [0, -0.055]].every(([a, b]) => home.platformAt(x + a, z + b, seat.y + 0.03, 0.05) === seat.platform))) continue;
-        if (!free(x, y, z, 0.06)) continue;
-        const p = { x, y, z, isle: air };
-        at ??= p;
-        if (!lane(home, { x, y: y + 0.12, z }, aim)) continue;
-        at = p;
-        break search;
-      }
-      at ??= { x: seat.x, y: seat.y + s.fort.h * u + 0.12, z: seat.z, isle: true };
-    } else {
+    if (main) at = post(home, s.seat, s.fort, u, foe, (p) => others(p.x, p.y, p.z));
+    else {
       // Etuvartio: mahdollisimman eri suunnasta kuin päälinna.
       const m = s.engines[0].at;
       const a0 = Math.atan2(m.x - foe.x, m.z - foe.z);
@@ -549,7 +619,7 @@ class War implements Run {
       for (const c of home.floor.cells) if (home.clear[c] > 0.35 && c % 23 === 0) cand.push({ ...home.at(c), y: 0.8 + ((c * 0.37) % 0.6), isle: true });
       for (const q of cand) {
         const d = Math.hypot(q.x - foe.x, q.z - foe.z);
-        if (d < 0.75 || d > 3 || Math.hypot(q.x - m.x, q.z - m.z) < 0.6 || !free(q.x, q.y, q.z, 0.05)) continue;
+        if (d < 0.75 || d > 3 || Math.hypot(q.x - m.x, q.z - m.z) < 0.6 || !roomy(home, q.x, q.y, q.z, 0.05) || !others(q.x, q.y, q.z)) continue;
         const a = Math.atan2(q.x - foe.x, q.z - foe.z) - a0;
         const turn = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
         const score = Math.min(1.7, turn) - Math.abs(d - 1.5) * 0.35 + (q.isle ? -0.5 : 0) + (q.y > 0.3 ? 0.2 : 0) + (lane(home, { x: q.x, y: q.y + 0.12, z: q.z }, aim) ? 1.5 : -2);
@@ -608,6 +678,7 @@ class War implements Run {
     if (this.turn % this.order.length === 0) {
       if (this.turn) this.round++;
       this.weather();
+      this.rush();
     }
     if (s.human) {
       if (!s.ammo[this.kind]) this.kind = 'lumi';
@@ -636,6 +707,14 @@ class War implements Run {
       y.wind.set(Math.cos(a) * k, 0, Math.sin(a) * k);
     }
     if (this.lv.gift && !this.gift && this.round >= 2 && this.round % 3 === 2) this.send();
+  }
+  /** Pitkäksi venyvä ottelu ratkeaa: kumpikin puoli saa pommin joka toisella kierroksella. */
+  private rush(): void {
+    if (this.round < RUSH || (this.round - RUSH) % 2) return;
+    for (const s of this.sides) s.ammo.pommi++;
+    if (this.round > RUSH) return;
+    this.c.ui.title('Loppukiri!', 'Kumpikin linna saa lisää pommeja');
+    this.c.snd.sfx('warn');
   }
   private send(): void {
     const { st, home } = this.c;
@@ -718,7 +797,7 @@ class War implements Run {
         const p = this.muzzle(e, yaw);
         for (const dy of [0, 1.1, -0.4]) for (const el of [ELEV.kaari, ELEV.suora]) {
           const v = throwAt(p, V1.set(gem.p.x, gem.p.y + dy * y.u, gem.p.z), el, y.wind);
-          if (!v) continue;
+          if (!v || this.jammed(p, v)) continue;
           const hit = y.trace(p, v, y.wind, 3, 0.035, 0.1);
           for (const kind of kinds) {
             const score = this.worth(s, kind, hit, gem) - (kind === 'lumi' ? 0 : 1.1) + Math.random() * 5 * (1 - wit);
@@ -728,6 +807,38 @@ class War implements Run {
       }
     }
     return best;
+  }
+  /** Törmääkö ammus huonekaluun heti lähdettyään? */
+  private jammed(p: P3, v: P3): boolean {
+    for (let t = 0.03; t < 0.34; t += 0.03) if (this.c.home.tight(Yard.at(p, v, this.yard!.wind, t, V2), THICK)) return true;
+    return false;
+  }
+  /** Varmistaa linnojen noustua, että jokaisesta pääsee ampumaan. Muuten katapultti siirtyy leijuvalle saarelle. */
+  private assure(): void {
+    const { home } = this.c;
+    for (const s of this.sides) {
+      const e = s.engines[0];
+      const good = () => (this.decide(s, 1)?.score ?? -9) > 1.5;
+      if (good()) continue;
+      const was = { ...e.at };
+      const foe = this.enemies(s)[0].seat;
+      const a0 = Math.atan2(foe.x - s.seat.x, foe.z - s.seat.z);
+      const R = Math.hypot(s.fort.hx, s.fort.hz) * this.yard!.u;
+      search: for (const up of [0.15, 0.32, 0.5, 0.75]) for (const out of [0, R + 0.12, R + 0.3]) for (const turn of out ? [0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6] : [0]) {
+        const y = s.seat.y + s.fort.h * this.yard!.u + up - (out ? 0.12 : 0);
+        e.at = { x: s.seat.x + Math.sin(a0 + turn) * out, y, z: s.seat.z + Math.cos(a0 + turn) * out };
+        if (y > home.height - 0.5 || !roomy(home, e.at.x, y, e.at.z, 0.06) || !good()) {
+          e.at = was;
+          continue;
+        }
+        e.rig.pos.set(e.at.x, y, e.at.z);
+        e.gunner.put(this.beside(e.at, e.yaw), e.yaw);
+        if (!e.isle) e.isle = new Rig(this.c.st.toys, 'saari', '#ffffff', 0.16);
+        e.isle.pos.set(e.at.x, y - 0.005, e.at.z);
+        this.yard!.isle(e.at, 0.1);
+        break search;
+      }
+    }
   }
   private wobble(v: THREE.Vector3, err: number): THREE.Vector3 {
     const a = gauss() * err;
@@ -1009,7 +1120,7 @@ class War implements Run {
     }
   }
   private blocked(s: Seat): boolean {
-    return this.picked.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 1);
+    return !!this.second && !this.second.includes(s);
   }
   private tool(id: string): void {
     if (!this.mine) return;
@@ -1140,6 +1251,7 @@ class War implements Run {
     if (this.phase === 'rise') {
       if (this.pt > 0.6 && !y.blocks.some((b) => b.fly)) {
         this.c.snd.sfx('bell', 0.8);
+        this.assure();
         this.begin();
       }
     } else if (this.phase === 'aim' && !s.human && this.think) {
