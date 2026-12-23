@@ -4,6 +4,7 @@ import { Orchestra, TUNES } from '../engine/audio';
 import { keepAwake } from '../engine/awake';
 import { type Breach, WallWorks, wallPaint } from '../engine/breach';
 import { Fig, bursts } from '../engine/fx';
+import { GiantArm } from '../engine/giant';
 import { Outside } from '../engine/outside';
 import { dist2 } from '../engine/play';
 import { Puppet, Rig } from '../engine/puppet';
@@ -126,7 +127,7 @@ class Attack {
   private hp = 20;
   private flame = 1;
   private hurt = 0;
-  private giant: { p: Puppet; hand: Rig; reach: number; t: number } | null = null;
+  private giant: { p: Puppet; arm: GiantArm; reach: number; t: number } | null = null;
   private giantUsed = false;
   private giantArmed = false;
   private sent = 0;
@@ -166,7 +167,7 @@ class Attack {
       if (this.shown.every((k) => msg.e[k][0] !== w || Math.abs(msg.e[k][1] - u) > 52)) this.shown.push(i);
     });
     ui.accent('#7a4fc0');
-    ui.setTools([...SQUADS.map((s, i) => ({ id: `s${i}`, pic: s.kind, name: s.name, cost: s.cost })), { id: 'giant', pic: 'silma', name: 'Jätti', cost: RAID.giant }]);
+    ui.setTools([...SQUADS.map((s, i) => ({ id: `s${i}`, pic: s.kind, name: s.name, cost: s.cost })), { id: 'giant', pic: 'jatti', name: 'Jätti', cost: RAID.giant }]);
     ui.onTool = (id) => this.tool(id);
     st.handler = { down: (t) => this.down(t), up: () => (this.press = null), tap: (t) => this.tap(t) };
     ui.title('Hyökkää!', 'Sammuta kaverisi kotiliesi');
@@ -325,8 +326,7 @@ class Attack {
   private readGiant(s: Snap): void {
     const { st, snd } = this;
     if (s.b && !this.giant) {
-      this.giant = { p: new Puppet(st.toys, 'peikko', '#7fa0b8', GIANT), hand: new Rig(st.toys, 'koura', '#7fa0b8', 0.7), reach: 0, t: 0 };
-      this.giant.hand.visible = false;
+      this.giant = { p: new Puppet(st.toys, 'peikko', '#7fa0b8', GIANT), arm: new GiantArm(st.toys, 0.7), reach: 0, t: 0 };
       this.giantUsed = true;
       snd.sfx('roar');
       // Jättiläinen näkyy parhaiten, kun sen seinä on kuvan takaosassa.
@@ -339,7 +339,7 @@ class Attack {
       this.orbit?.back();
       bursts.dust(st.fx, this.giant.p.pos, 2.5);
       this.giant.p.remove();
-      this.giant.hand.remove();
+      this.giant.arm.remove();
       this.giant = null;
     }
   }
@@ -508,7 +508,7 @@ class Attack {
     const { ui, st } = this;
     if (this.over !== null || !this.snap) return;
     if (this.giantArmed) {
-      ui.say('Napauta seinää, jonka takaa jättiläinen kurottaa sisään.', 0.6, 'silma');
+      ui.say('Napauta seinää, jonka takaa jättiläinen kurottaa sisään.', 0.6, 'jatti');
       return;
     }
     const go = (n: number) => {
@@ -734,14 +734,19 @@ class Attack {
     g.p.headPitch = 0.3 + 0.2 * g.reach;
     g.p.update(dt);
     g.reach += (b[2] / 100 - g.reach) * Math.min(1, dt * 8);
-    g.hand.visible = g.reach > 0.03;
+    const { hand } = g.arm;
+    hand.visible = g.reach > 0.03;
     const from = home.wallPoint(q.wall, q.u, q.v0 + 0.3, -0.4);
     const dx = this.at.x - from.x;
     const dz = this.at.z - from.z;
-    g.hand.pos.set(from.x + dx * g.reach * 0.86, from.y * (1 - g.reach) + 0.24 + 0.28 * Math.sin(g.reach * Math.PI), from.z + dz * g.reach * 0.86);
-    g.hand.yaw = Math.atan2(dx, dz);
-    g.hand.pitch = 0.1 + 0.25 * g.reach;
-    g.hand.write();
+    hand.pos.set(from.x + dx * g.reach * 0.86, from.y * (1 - g.reach) + 0.24 + 0.28 * Math.sin(g.reach * Math.PI), from.z + dz * g.reach * 0.86);
+    hand.yaw = Math.atan2(dx, dz);
+    hand.pitch = 0.1 + 0.25 * g.reach;
+    // Varsi kulkee jättiläisen olkapäältä reiän läpi; hahmon oma käsi väistyy sen tieltä.
+    const own = g.p.joint('armR');
+    if (own) own.scale = hand.visible ? 0.001 : 1;
+    const right = { x: n.z, z: -n.x };
+    g.arm.draw({ x: at.x - right.x * 0.62, y: GIANT * 0.7, z: at.z - right.z * 0.62 }, 0.16, home.wallPoint(q.wall, q.u, q.v0 + 0.3, -0.05));
     st.fx.bar(home.wallPoint(q.wall, q.u, home.height * 0.62, 0.1), 0.8, b[3] / 100, '#ff5a4a', 0.045);
   }
   private drawHearth(dt: number): void {
@@ -775,7 +780,7 @@ class Attack {
     this.holes.forEach((q) => q?.crew.forEach((c) => c.remove()));
     this.shots.forEach((s) => toys.remove(s.id));
     this.giant?.p.remove();
-    this.giant?.hand.remove();
+    this.giant?.arm.remove();
     this.friend.remove();
     this.hearth.remove();
     this.works.dispose();

@@ -124,17 +124,28 @@ def flag():
 
 def glider():
     """Paperiliidokki ja sen roikkopuu."""
-    a = np.array([[0, 0.02, 0.42], [0, 0.1, -0.3]])
     L = []
+    # Siipi: u kulkee keskeltä kärkeen, v etureunasta taakse. Kangas pullistuu ja takareuna on kaareva.
+    def wing(sx, u0, u1, tint, c):
+        u, v = np.meshgrid(np.linspace(u0, u1, 4), np.linspace(0, 1, 6), indexing='ij')
+        lead = np.stack([u * 0.56, 0.03 + 0.1 * u, 0.36 - 0.5 * u ** 1.15], -1)
+        back = np.stack([u * 0.5, 0.1 + 0.03 * u, -0.26 + 0.05 * u + 0.07 * np.sin(u * np.pi * 3) ** 2], -1)
+        P = lead + (back - lead) * v[..., None]
+        P[..., 1] += 0.075 * np.sin(np.pi * v) * np.sin(np.pi * np.clip(u, 0.04, 1)) ** 0.7
+        P[..., 0] *= sx
+        k = 1.0 - 0.16 * v + 0.07 * np.sin(np.pi * v)
+        return grid(P, np.clip(rgb(c) * k[..., None], 0, 1), 'paper', tint=tint, up=(0, 1, 0))
     for sx in (1, -1):
-        P = np.array([[[0, 0.02, 0.42], [sx * 0.46, 0.1, -0.24]], [[0, 0.075, -0.05], [sx * 0.24, 0.085, -0.27]], [[0, 0.09, -0.3], [sx * 0.03, 0.085, -0.31]]])
-        C = np.ones((3, 2, 3)) * np.array([[[1.0], [0.95]], [[0.92], [0.95]], [[0.86], [0.9]]])
-        s = grid(P, C, 'paper', tint=1.0, up=(0, 1, 0))
-        L.append(s)
-        K = np.array([[[0, 0.02, 0.42], [0, 0.02, 0.42]], [[0, 0.09, -0.3], [sx * 0.012, -0.09, -0.24]]])
-        L.append(grid(K, np.ones((2, 2, 3)) * np.array([1, 0.97, 0.9]), 'paper'))
-    bar = cone((-0.12, -0.12, -0.02), (0.12, -0.12, -0.02), 0.011, 0.011, WOOD, 'wood') | cone((-0.1, -0.12, -0.02), (0, 0.06, 0), 0.006, 0.006, '#6b4630', 'wood') | cone((0.1, -0.12, -0.02), (0, 0.06, 0), 0.006, 0.006, '#6b4630', 'wood')
-    L.append((bar, 90, 50))
+        L += [wing(sx, 0.0, 0.36, 1.0, '#ffffff'), wing(sx, 0.36, 0.56, 0.0, '#fff1d2'), wing(sx, 0.56, 1.0, 1.0, '#ffffff')]
+        # Liehuva nauha siiven kärjessä.
+        t = np.linspace(0, 1, 6)[:, None]
+        w = np.array([[-1.0, 1.0]])
+        R = np.stack([sx * (0.53 + 0.02 * t) + 0.016 * w * (1 - 0.5 * t), 0.12 + 0.035 * np.sin(t * 7) * t + 0 * w, -0.17 - 0.2 * t + 0 * w], -1)
+        L.append(grid(R, np.ones(R.shape) * rgb('#ffd24a'), 'cloth'))
+    spar = tube(bezier((0, 0.03, 0.37), (0.26, 0.055, 0.2), (0.56, 0.13, -0.14), 6), [0.014, 0.013, 0.013, 0.012, 0.011, 0.01], '#7a4a2a', 'wood').mirror() | cone((0, 0.022, 0.4), (0, 0.085, -0.3), 0.013, 0.011, '#7a4a2a', 'wood') | cone((-0.3, 0.075, 0.06), (0.3, 0.075, 0.06), 0.009, 0.009, '#7a4a2a', 'wood')
+    fin = ball((0.008, 0.075, 0.09), (0, 0.13, -0.27), '#ffd24a', 'paper')
+    bar = cone((-0.13, -0.13, -0.02), (0.13, -0.13, -0.02), 0.012, 0.012, WOOD, 'wood') | cone((-0.11, -0.13, -0.02), (0, 0.06, 0), 0.007, 0.007, '#6b4630', 'wood') | cone((0.11, -0.13, -0.02), (0, 0.06, 0), 0.007, 0.007, '#6b4630', 'wood')
+    L += [(spar, 220, 90), (fin, 70, 50), (bar, 120, 60)]
     return {'': Part(L)}
 
 
@@ -220,26 +231,32 @@ def perch():
 
 
 def brick(seed=0):
-    s = box((0.25, 0.085, 0.12), (0, 0, 0), 0.012, ['#c4674a', '#b85c42', '#cf7a58'][seed], 'stone')
+    s = box((0.25, 0.085, 0.12), (0, 0, 0), 0.012, ['#8a4433', '#7c3a2b', '#97503d'][seed], 'stone')
     rnd = np.random.RandomState(seed)
-    for _ in range(3):
+    for _ in range(4):
         n = rnd.randn(3)
         n /= np.linalg.norm(n)
         s = s.intersect(plane(n, 0.105 + 0.02 * rnd.rand()), 0.006)
-    return {'': Part([(s.bump(lambda P: 0.006 * (fbm(P, 22, seed) - 0.5)).grain(0.4, 16, seed), 90, 40, 38)])}
+    # Laastia jää saumapinnoille, ja lohkeamat paljastavat vaaleamman ytimen.
+    s = s.bump(lambda P: 0.007 * (fbm(P, 22, seed) - 0.5) - 0.012 * smooth(0.66, 0.8, noise(P, 15, seed + 4)))
+    s = s.paint(lambda P: 0.85 * smooth(0.03, 0.041, np.abs(P[:, 1])) * smooth(0.38, 0.56, fbm(P, 13, seed + 9)), '#b9aea2').paint(lambda P: 0.5 * smooth(0.6, 0.76, noise(P, 15, seed + 4)), '#d08a68')
+    return {'': Part([(s.grain(0.4, 26, seed), 190, 56, 38)])}
 
 
 def pile():
     rnd = np.random.RandomState(2)
     s = None
     for i, (x, y, z, a) in enumerate(((-0.13, 0.05, 0.02, 8), (0.14, 0.05, 0.0, -12), (0.0, 0.05, -0.15, 30), (0.01, 0.14, 0.0, 20), (-0.03, 0.05, 0.17, -30))):
-        q = box((0.25, 0.085, 0.12), (x, y, z), 0.012, ['#c4674a', '#b85c42', '#cf7a58'][i % 3], 'stone', (0, a, 0)).grain(0.35, 14, i)
+        q = box((0.25, 0.085, 0.12), (x, y, z), 0.012, ['#8a4433', '#7c3a2b', '#97503d'][i % 3], 'stone', (0, a, 0)).grain(0.35, 14, i)
         s = q if s is None else s | q
     return {'': Part([(s, 300, 70, 38)])}
 
 
 def snowball():
-    return {'': Part([(ball(0.1, (0, 0, 0), SNOW, 'snow').bump(lambda P: 0.018 * (noise(P, 22) - 0.5)), 100, 24)])}
+    # Puristettu pallo: painaumia, muruja ja sinertävä alapuoli, jotta muoto erottuu valkoisenakin.
+    s = ball(0.1, (0, 0, 0), SNOW, 'snow').bump(lambda P: 0.016 * (fbm(P, 16, 3) - 0.5) - 0.01 * smooth(0.6, 0.8, noise(P, 20, 8)))
+    s = s.paint(lambda P: 0.8 * smooth(0.03, -0.09, P[:, 1] + 0.35 * P[:, 0]), '#a9c2ea').paint(lambda P: 0.5 * smooth(0.58, 0.8, noise(P, 20, 8)), '#b9d0f2')
+    return {'': Part([(s, 260, 40)])}
 
 
 def spark():
@@ -318,10 +335,18 @@ def pedestal():
 
 def totem():
     """Varjototeemi: sammuttaa prisman."""
-    s = lathe([(0.12, 0.0), (0.13, 0.1), (0.1, 0.24), (0.13, 0.4), (0.09, 0.56), (0.03, 0.62)], c='#3a3350', mat='stone', round=0.012).bump(lambda P: 0.014 * (fbm(P, 8) - 0.5))
-    eyes = ball((0.034, 0.022, 0.02), (0.05, 0.42, 0.118), '#d06bff', 'glow', (0, 0, 20)).mirror() | ball((0.03, 0.018, 0.02), (0.045, 0.14, 0.12), '#d06bff', 'glow', (0, 0, -16)).mirror()
-    horns = cone((0.07, 0.54, 0), (0.19, 0.7, 0), 0.034, 0.004, '#241f36', 'stone').mirror()
-    return {'': Part([(s, 360, 60), (eyes, 120, 60), (horns, 90, 50)])}
+    stone, dark, glow = '#4a4168', '#231d35', '#d77bff'
+    # Jalusta ja kaksi päällekkäistä kasvoa, joiden suut ja silmät hehkuvat.
+    base = box((0.32, 0.07, 0.3), (0, 0.035, 0), 0.016, '#39324f', 'stone')
+    low = box((0.25, 0.21, 0.23), (0, 0.175, 0), 0.04, stone, 'stone').add(box((0.29, 0.045, 0.27), (0, 0.27, 0), 0.016, stone, 'stone'), k=0.015)
+    top = box((0.23, 0.27, 0.22), (0, 0.42, 0), 0.05, stone, 'stone').add(ball((0.05, 0.06, 0.07), (0, 0.41, 0.115), stone, 'stone'), k=0.03).add(tube([(-0.105, 0.51, 0.095), (0, 0.475, 0.125), (0.105, 0.51, 0.095)], [0.02, 0.026, 0.02], stone, 'stone', 0.01), k=0.02)
+    s = (base | low).add(top, k=0.01)
+    holes = ball((0.043, 0.024, 0.04), (0.058, 0.452, 0.115), dark, 'stone', (0, 0, 22)).mirror() | ball((0.034, 0.03, 0.04), (0.055, 0.205, 0.12), dark, 'stone').mirror() | box((0.13, 0.032, 0.08), (0, 0.33, 0.11), 0.012, dark, 'stone') | box((0.1, 0.026, 0.08), (0, 0.13, 0.11), 0.01, dark, 'stone')
+    s = s.cut(holes, 0.008).bump(lambda P: 0.008 * (fbm(P, 14) - 0.5)).grain(0.35, 11).shade(0.0, 0.5, 0.72, 1.12)
+    fire = ball((0.032, 0.016, 0.014), (0.058, 0.452, 0.098), glow, 'glow', (0, 0, 22)).mirror() | ball((0.022, 0.019, 0.014), (0.055, 0.205, 0.102), glow, 'glow').mirror() | box((0.115, 0.02, 0.02), (0, 0.33, 0.082), 0.006, glow, 'glow') | box((0.085, 0.015, 0.02), (0, 0.13, 0.09), 0.005, glow, 'glow')
+    teeth = join(*[box((0.014, 0.034, 0.016), (x, 0.33, 0.103), 0.004, stone, 'stone') for x in (-0.034, 0.0, 0.034)])
+    horns = tube(bezier((0.085, 0.53, 0), (0.2, 0.56, 0.0), (0.18, 0.72, 0.02), 5), [0.042, 0.036, 0.028, 0.018, 0.005], '#d8cdb8', 'matte').mirror()
+    return {'': Part([(s, 900, 100, 40), (fire, 260, 80), (teeth, 60, 60), (horns, 180, 60)])}
 
 
 def cheese():
@@ -393,7 +418,8 @@ def boulder():
     for _ in range(12):
         n = rnd.randn(3)
         s = s.intersect(plane(n, 0.088 + 0.018 * rnd.rand()), 0.006)
-    return {'': Part([(s.grain(0.35, 12), 140, 40, 30)])}
+    s = s.bump(lambda P: 0.005 * (fbm(P, 24) - 0.5) - 0.007 * smooth(0.03, 0.0, np.abs(fbm(P, 9, 6) - 0.5))).paint(lambda P: 0.7 * smooth(0.035, 0.0, np.abs(fbm(P, 9, 6) - 0.5)), '#565a66').paint(lambda P: 0.6 * smooth(0.55, 0.75, fbm(P, 12, 3)), '#b9b6ae')
+    return {'': Part([(s.grain(0.3, 22), 300, 52, 30)])}
 
 
 def fireball():

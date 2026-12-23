@@ -51,6 +51,7 @@ interface Lamp {
   r: number;
   k: number;
   score: number;
+  soft: number;
 }
 
 declare const __BUILD__: string;
@@ -188,7 +189,7 @@ export class Stage {
 
   /** Valo tässä ruudussa: valaisee sekä leluja että oikeaa huonetta. */
   lamp(p: P3, c: THREE.ColorRepresentation, radius = 1, power = 1): void {
-    const l: Lamp = this.pool[this.lampId] ?? (this.pool[this.lampId] = { p: new THREE.Vector3(), c: new THREE.Color(), r: 1, k: 1, score: 0 });
+    const l: Lamp = this.pool[this.lampId] ?? (this.pool[this.lampId] = { p: new THREE.Vector3(), c: new THREE.Color(), r: 1, k: 1, score: 0, soft: 1 });
     this.lampId++;
     l.p.set(p.x, p.y, p.z);
     l.c.set(c);
@@ -199,6 +200,14 @@ export class Stage {
   }
   private readonly pool: Lamp[] = [];
   private frames = 0;
+  /** Vierekkäiset valot himmentävät toisiaan, ettei pinta pala puhki valkoiseksi. */
+  private soften(): void {
+    for (const a of this.wanted) {
+      let near = 0;
+      for (const b of this.wanted) if (b !== a) near += b.k * Math.max(0, 1 - a.p.distanceTo(b.p) / Math.max(a.r, b.r));
+      a.soft = 1 / (1 + 0.6 * near);
+    }
+  }
 
   /** Tekniset tiedot taukovalikkoon: niistä näkee vian syyn yhdestä kuvakaappauksesta. */
   get tech(): string {
@@ -242,16 +251,17 @@ export class Stage {
       this.fault = text;
     }
     this.fx.update(dt * this.speed);
+    this.soften();
     this.wanted.sort((a, b) => b.score - a.score);
     this.lamps.forEach((l, i) => {
       const w = this.wanted[i];
-      l.intensity = w ? w.k * w.r * 0.55 : 0;
+      l.intensity = w ? w.k * w.soft * w.r * 0.55 : 0;
       if (!w) return;
       l.position.copy(w.p);
       l.color.copy(w.c);
       l.distance = w.r * 1.25;
     });
-    for (const w of this.wanted) this.skin?.glow(w.p, w.r, w.c, w.k);
+    for (const w of this.wanted) this.skin?.glow(w.p, w.r, w.c, w.k * w.soft);
     this.fx.flush();
     // Hidas laite: varjot päivittyvät harvemmin ja hiukkasia on vähemmän.
     const every = this.slow > 0.6 ? 3 : this.slow > 0.3 ? 2 : 1;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { P2, P3 } from '../../room/geom';
 import { type Breach, WallWorks, wallPaint } from '../engine/breach';
 import { Fig, bursts } from '../engine/fx';
+import { GiantArm, GiantFace } from '../engine/giant';
 import { Outside } from '../engine/outside';
 import { Coach, FloorMask, dist2, lob, pickSpot, seeded } from '../engine/play';
 import { Puppet, Rig } from '../engine/puppet';
@@ -172,8 +173,13 @@ interface Ball {
 }
 interface Boss {
   door: Door;
+  face: GiantFace;
+  arm: GiantArm;
+  /** Samat mallit lyhyemmin: naaman silmä ja varren käsi. */
   eye: Rig;
   hand: Rig;
+  /** 0 = piilossa seinän takana, 1 = naama reiässä. */
+  rise: number;
   hp: number;
   max: number;
   state: 'peek' | 'hurt' | 'reach' | 'slam' | 'gone' | 'dead';
@@ -191,6 +197,9 @@ interface Boss {
 const G = 3.2;
 const DOOR_W = 0.5;
 const DOOR_H = 0.56;
+/** Jättiläisen silmän koko ja säde, jonka sisälle heitto tähdätään. */
+const EYE = 0.5;
+const EYE_AIM = 0.37;
 const m4 = new THREE.Matrix4();
 const q4 = new THREE.Quaternion();
 const up = new THREE.Vector3(0, 1, 0);
@@ -232,7 +241,6 @@ class Siege implements Run, RaidGame {
   private flame = 1;
   private told = false;
   private handFlash = 0;
-  private eyeFlash = 0;
   private shots = 0;
   /** Omien lumipallojen osumat, yhteensä ja putkeen. */
   private own = 0;
@@ -1065,7 +1073,7 @@ class Siege implements Run, RaidGame {
     if (!b || b.open < 0.3) return false;
     const c = new THREE.Vector3().copy(b.eye.pos).sub(o);
     const t = c.dot(d);
-    return t > 0 && c.addScaledVector(d, -t).length() < b.eye.size * 0.62;
+    return t > 0 && c.addScaledVector(d, -t).length() < EYE_AIM;
   }
   private damage(f: Foe, dmg: number, from: P3, cold = 0): void {
     const { st, snd, ui } = this.c;
@@ -1156,7 +1164,7 @@ class Siege implements Run, RaidGame {
           break;
         }
         const bo = this.boss;
-        if (bo && b.p.distanceTo(bo.eye.pos) < bo.eye.size * 0.6) {
+        if (bo?.face.visible && b.p.distanceTo(bo.eye.pos) < EYE * 0.62) {
           if (bo.open > 0.35) {
             if (b.kind === 'me') this.ownHit(b.p);
             this.hitBoss(b.dmg, b.p);
@@ -1164,6 +1172,17 @@ class Siege implements Run, RaidGame {
           this.splat(b.p, 0.9);
           dead = true;
           break;
+        }
+        if (bo?.face.visible) {
+          // Ohi silmästä: lumi lätsähtää otsaan tai poskeen.
+          const n = home.wallNormal(bo.door.e.wall);
+          if (Math.hypot(b.p.x - bo.eye.pos.x + n.x * 0.5, b.p.y - bo.eye.pos.y, b.p.z - bo.eye.pos.z + n.z * 0.5) < 0.6) {
+            this.splat(b.p, 0.9);
+            snd.sfx('thud', 0.5, 1.3);
+            if (b.kind === 'me') this.row = 0;
+            dead = true;
+            break;
+          }
         }
         if (bo && bo.state === 'reach' && bo.reach > 0.2 && b.p.distanceTo(bo.hand.pos) < 0.24) {
           if (b.kind === 'me') this.ownHit(b.p);
@@ -1356,15 +1375,16 @@ class Siege implements Run, RaidGame {
     d.b = this.works.plan(d.e.wall, d.e.u, Math.max(0, d.e.v0), 0.92, Math.min(0.95, home.height - d.e.v0 - 0.2));
     d.span = 11;
     const max = Math.round(this.isEndless ? 18 + this.wave * 2 : 24);
-    this.boss = { door: d, eye: new Rig(st.toys, 'silma', '#ffffff', 0.62), hand: new Rig(st.toys, 'koura', '#7fa0b8', 0.62), hp: max, max, state: 'gone', t: 0, open: 0, reach: 0, look: 0, rounds: 0, slaps: 0, stay: false };
-    this.boss.eye.visible = this.boss.hand.visible = false;
+    const face = new GiantFace(st.toys, EYE);
+    const arm = new GiantArm(st.toys, 0.62);
+    face.visible = false;
+    this.boss = { door: d, face, arm, eye: face.eye, hand: arm.hand, rise: 0, hp: max, max, state: 'gone', t: 0, open: 0, reach: 0, look: 0, rounds: 0, slaps: 0, stay: false };
   }
   private hitBoss(dmg: number, p: THREE.Vector3): void {
     const b = this.boss!;
     const { snd, ui, st } = this.c;
     b.hp -= dmg;
-    b.eye.look(Look.Flash, 0.9);
-    this.eyeFlash = 0.14;
+    b.face.hit();
     snd.sfx('thud', 0.9);
     ui.pop(p, `-${dmg < 1.2 ? 1 : 2}`, 'gold');
     st.shake = 0.4;
@@ -1395,7 +1415,7 @@ class Siege implements Run, RaidGame {
     b.t += dt;
     const n = home.wallNormal(d.e.wall);
     const face = Math.atan2(n.x, n.z);
-    const c = home.wallPoint(d.e.wall, d.e.u, d.e.v0 + 0.45, -0.34);
+    const c = home.wallPoint(d.e.wall, d.e.u, d.e.v0 + 0.46, -0.46);
     let open = 0;
     let reach = 0;
     if (b.state === 'gone') {
@@ -1417,11 +1437,13 @@ class Siege implements Run, RaidGame {
         b.t = 0;
         b.slaps = 0;
         snd.sfx('laugh', 1, 0.6);
-        ui.say('Käsi tulee! Lyö sormia lumipalloilla.', 2.6, 'silma');
+        ui.say('Käsi tulee! Lyö sormia lumipalloilla.', 2.6, 'jatti');
       }
     } else if (b.state === 'reach') {
       // Käsi kurottaa liettä kohti; osumat työntävät sitä takaisin.
       reach = Math.min(1, Math.max(0, b.t) / 2.6);
+      // Silmä siristelee vihaisena, mutta siihen ei voi nyt osua.
+      open = 0.27;
       if (b.slaps >= 5) {
         b.state = 'hurt';
         b.t = 0;
@@ -1440,6 +1462,7 @@ class Siege implements Run, RaidGame {
       }
     } else if (b.state === 'slam') {
       reach = Math.max(0, 1 - Math.max(0, b.t - 0.5) / 0.9);
+      open = 0.27;
       if (b.t > 1.5) {
         b.state = 'peek';
         b.t = 0;
@@ -1460,37 +1483,38 @@ class Siege implements Run, RaidGame {
         }
         b.state = 'gone';
         b.t = 0;
+        b.rise = 0;
       }
     } else if (b.state === 'dead') {
-      if (b.t > 1.2) {
-        b.eye.remove();
-        b.hand.remove();
+      if (b.t > 1.4) {
+        b.face.remove();
+        b.arm.remove();
         this.boss = null;
         return;
       }
     }
     b.open += (open - b.open) * Math.min(1, dt * 12);
     b.reach += (reach - b.reach) * Math.min(1, dt * 10);
-    b.eye.visible = d.state === 'open' && b.state !== 'gone';
-    if (b.eye.visible) {
-      const back = b.state === 'hurt' || b.state === 'dead' ? b.t * 0.7 : 0;
-      b.eye.pos.set(c.x - n.x * back, c.y + 0.02 * Math.sin(this.t * 1.3), c.z - n.z * back);
-      // Silmä katsoo pelaajaa.
-      const e = st.eye;
-      b.eye.yaw = face;
-      const eye = b.eye.joint('eye')!;
-      const want = Math.atan2(e.x - c.x, e.z - c.z) - face;
-      eye.rot.y = Math.max(-0.65, Math.min(0.65, Math.atan2(Math.sin(want), Math.cos(want)))) + 0.05 * Math.sin(this.t * 7);
-      eye.rot.x = Math.max(-0.5, Math.min(0.5, -Math.atan2(e.y - c.y, Math.hypot(e.x - c.x, e.z - c.z))));
-      b.eye.joint('lidT')!.rot.x = -1.05 * b.open;
-      b.eye.joint('lidB')!.rot.x = 0.8 * b.open;
-      b.eye.write();
-      st.fx.bar({ x: c.x + n.x * 0.45, y: Math.min(home.height - 0.1, c.y + 0.62), z: c.z + n.z * 0.45 }, 0.55, b.hp / b.max, '#ff5a4a', 0.022);
-      st.lamp({ x: c.x + n.x * 0.4, y: c.y, z: c.z + n.z * 0.4 }, '#9fc4ff', 1.2, 1.1);
-    } else b.eye.write();
+    b.face.visible = d.state === 'open' && b.state !== 'gone';
+    // Naama nousee reikään alhaalta ja vetäytyy osuman jälkeen; käden jäädessä samalle reiälle se vain säpsähtää.
+    const fled = b.state === 'dead' || (b.state === 'hurt' && !b.stay);
+    const rise = fled ? 0 : b.state === 'hurt' ? 0.6 : 1;
+    b.rise += (rise - b.rise) * Math.min(1, dt * (fled ? 3.6 : 5));
+    const down = 1 - b.rise;
+    const at = { x: c.x - n.x * down, y: c.y + 0.02 * Math.sin(this.t * 1.3) - 0.8 * down, z: c.z - n.z * down };
+    b.face.draw(dt, this.t, at, face, st.eye, b.open, b.state === 'hurt' || b.state === 'dead' ? -1 : b.state === 'reach' || b.state === 'slam' ? 1 : 0.3);
+    if (b.face.visible) {
+      if (b.rise > 0.8 && Math.random() < dt * 5 * Math.max(0, Math.sin(this.t * 2.1))) st.fx.burst({ n: 1, at: b.face.nose(), dir: { x: n.x, y: -0.25, z: n.z }, speed: 0.35, spread: 0.12, fig: Fig.Puff, color: '#dfe9ff', size: 0.05, grow: 3, life: 1.1, solid: 0.25, drag: 1.2 });
+      st.fx.bar({ x: c.x + n.x * 0.62, y: Math.min(home.height - 0.1, c.y + 0.62), z: c.z + n.z * 0.62 }, 0.55, b.hp / b.max, '#ff5a4a', 0.022);
+      st.lamp({ x: c.x + n.x * 0.75, y: c.y + 0.15, z: c.z + n.z * 0.75 }, '#cfe0ff', 1.3, 0.9);
+    }
     b.hand.visible = b.reach > 0.02;
+    // Varsi tulee reiästä naaman vierestä, siltä puolelta, jolla liesi on.
+    const along = home.wallPoint(d.e.wall, d.e.u + 0.1, 0, 0);
+    const here = home.wallPoint(d.e.wall, d.e.u, 0, 0);
+    const side = (along.x - here.x) * (this.at.x - here.x) + (along.z - here.z) * (this.at.z - here.z) > 0 ? 1 : -1;
     if (b.hand.visible) {
-      const s = home.wallPoint(d.e.wall, d.e.u, d.e.v0 + 0.3, -0.5);
+      const s = home.wallPoint(d.e.wall, d.e.u + side * 0.27, d.e.v0 + 0.2, -0.3);
       const to = this.at;
       const k = b.reach;
       const dx = to.x - s.x;
@@ -1506,8 +1530,7 @@ class Siege implements Run, RaidGame {
       b.hand.joint('ta')!.rot.y = -curl * 0.6;
     }
     if (this.handFlash > 0 && (this.handFlash -= dt) <= 0) b.hand.look(Look.Plain, 0);
-    if (this.eyeFlash > 0 && (this.eyeFlash -= dt) <= 0) b.eye.look(Look.Plain, 0);
-    b.hand.write();
+    b.arm.draw(home.wallPoint(d.e.wall, d.e.u + side * 0.34, d.e.v0 + 0.1, -0.75), 0.22, home.wallPoint(d.e.wall, d.e.u + side * 0.29, d.e.v0 + 0.2, -0.05));
   }
 
   // ---- Loppu ----
@@ -1893,8 +1916,8 @@ class Siege implements Run, RaidGame {
     this.balls.forEach((b) => toys.remove(b.id));
     this.bricks.forEach((b) => toys.remove(b.id));
     this.drifts.forEach((d) => toys.remove(d.id));
-    this.boss?.eye.remove();
-    this.boss?.hand.remove();
+    this.boss?.face.remove();
+    this.boss?.arm.remove();
     this.works.dispose();
     this.outside.dispose();
     this.mask.dispose();

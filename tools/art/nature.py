@@ -17,6 +17,32 @@ def snowcap(s, amount=0.03, ny=0.45, seed=0, c=SNOW):
     return S(d, ball(1, c=c, mat='snow').look)
 
 
+def smax(x, y, k):
+    h = np.clip(0.5 + 0.5 * (x - y) / k, 0, 1)
+    return mix(y, x, h) + k * h * (1 - h)
+
+
+def snowfield():
+    """Kylän lumihanki: pehmeä reuna, kinoksia ja tallattu polku ovelle (+z). Säde noin 0,5."""
+    def d(P):
+        a = np.arctan2(P[:, 0], P[:, 2])
+        q = np.hypot(P[:, 0], P[:, 2])
+        r = 0.5 * (1 + 0.05 * np.sin(a * 3 + 0.5) + 0.035 * np.sin(a * 7 + 2) + 0.02 * np.sin(a * 11 + 1))
+        flat = P * np.array([1.0, 0.0, 1.0])
+        top = 0.07 - 0.03 * smooth(0.55, 1.05, q / r) + 0.034 * (fbm(flat, 5, 3) - 0.5) - 0.02 * path(P)
+        return smax(smax((q - r) * 0.85, P[:, 1] - top, 0.055), -P[:, 1], 0.012)
+
+    def path(P):
+        x = P[:, 0] - 0.05 * np.sin(P[:, 2] * 9)
+        return smooth(0.085, 0.045, np.abs(x)) * smooth(0.1, 0.2, P[:, 2])
+    s = S(d, ball(1, c=SNOW, mat='snow').look)
+    for x, z, rx, ry, rz in ((0.36, -0.2, 0.15, 0.085, 0.12), (-0.38, -0.12, 0.13, 0.075, 0.15), (-0.2, -0.38, 0.17, 0.07, 0.1), (0.4, 0.17, 0.09, 0.06, 0.1), (-0.33, 0.27, 0.1, 0.055, 0.09)):
+        s = s.add(ball((rx, ry, rz), (x, 0.05, z), SNOW, 'snow'), k=0.05)
+    dip = lambda P: smooth(0.56, 0.38, fbm(P * np.array([1.0, 0.0, 1.0]), 5, 3))
+    s = s.paint(lambda P: 0.5 * dip(P), '#c2d3f0').paint(lambda P: 0.95 * path(P), '#93abd6').paint(lambda P: 0.8 * smooth(0.055, 0.0, P[:, 1]), '#a3bce6').grain(0.05, 14)
+    return {'': Part([(s, 900, 120)])}
+
+
 def spruce(h=2.0, r=0.62, tiers=6, seed=1, c0='#1d4a3a', c1='#4c9a6a'):
     trunk = cone((0, 0, 0), (0, h * 0.5, 0), 0.085, 0.05, '#7a5136', 'wood').bump(lambda P: 0.01 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 9))
     core = cone((0, h * 0.22, 0), (0, h * 0.92, 0), r * 0.62, 0.01, c0, 'leaf')
@@ -161,7 +187,9 @@ def small(kind):
             L.append(q[0].join(*q[1:]).rot(0, i * 72, 0))
         return {'': Part(L)}
     if kind == 'drift':
-        return {'': Part([(ball((0.13, 0.05, 0.11), (0, 0, 0), SNOW, 'snow').bump(lambda P: 0.02 * noise(P, 16)).intersect(plane((0, -1, 0), 0.0)), 70, 40)])}
+        s = ball((0.1, 0.055, 0.09), (-0.02, 0.0, 0.0), SNOW, 'snow').add(ball((0.065, 0.045, 0.06), (0.07, 0.0, 0.03), SNOW, 'snow'), ball((0.05, 0.04, 0.05), (0.0, 0.0, -0.075), SNOW, 'snow'), ball((0.018, 0.018, 0.018), (0.12, 0.008, -0.05), SNOW, 'snow'), ball((0.014, 0.014, 0.014), (-0.115, 0.006, 0.06), SNOW, 'snow'), k=0.03)
+        s = s.bump(lambda P: 0.012 * (noise(P, 26) - 0.4)).intersect(plane((0, -1, 0), 0.0)).paint(lambda P: 0.75 * smooth(0.028, 0.0, P[:, 1]), '#b4c9ea')
+        return {'': Part([(s, 170, 60)])}
     raise KeyError(kind)
 
 
@@ -183,5 +211,6 @@ def build(pk):
         pk.model(f'jaa{i}', lambda i=i: frost_heart(i))
     for k in ('grass', 'daisy', 'tulip', 'bell', 'clover', 'mushroom', 'shard', 'frostfern', 'drift'):
         pk.model(k, lambda k=k: small(k), None, 0.12, 0.6)
+    pk.model('hanki', snowfield)
     pk.model('siemen', lambda: seed(False))
     pk.model('jaasiemen', lambda: seed(True))

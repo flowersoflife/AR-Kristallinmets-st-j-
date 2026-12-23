@@ -224,17 +224,17 @@ class Realm implements Run {
         isle.yaw = this.rnd() * 6;
         n.base.push(isle);
       } else {
-        const snow = new Rig(toys, 'drift', '#ffffff', 1.1 * n.size);
-        snow.pos.set(s.x, s.y - 0.012, s.z);
-        snow.squash.set(1, 0.42, 1);
-        snow.yaw = this.rnd() * 6;
+        // Tallattu polku vie talon ovelle.
+        const snow = new Rig(toys, 'hanki', '#ffffff', 0.27 * n.size);
+        snow.pos.set(s.x, s.y - 0.011, s.z);
+        snow.yaw = Math.atan2(-s.x, -s.z) + 0.3;
         n.base.push(snow);
       }
       this.nodes.push(n);
       this.raise(n);
       for (let k = 0; k < 2; k++) {
         const a = this.rnd() * 6.28;
-        const d = 0.115 * n.size + this.rnd() * 0.02;
+        const d = 0.105 * n.size + this.rnd() * 0.018;
         const tree = new Rig(toys, this.rnd() < 0.6 ? 'kuusi' : 'kuusi2', '#ffffff', 0.045 + this.rnd() * 0.025);
         tree.pos.set(s.x + Math.cos(a) * d, s.y, s.z + Math.sin(a) * d);
         tree.yaw = a;
