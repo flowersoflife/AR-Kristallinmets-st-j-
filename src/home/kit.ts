@@ -150,7 +150,8 @@ export class Shell {
     st.setMood(MOODS.show);
     t.show(ui, snd);
     ui.chip('tahdet', 'star', `${games.reduce((s, g) => s + total(g.id), 0)} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}`, { color: '#ffd75e' });
-    ui.say(st.driver.visit ? 'Palkintosi seisovat huoneen omilla pinnoilla. Napauta patsasta!' : 'Palkintosi seisovat huoneesi omilla pinnoilla. Kävele katsomaan ja napauta patsasta!', 7, 'kruunu');
+    const how = st.driver.visit ? 'Napauta patsasta!' : 'Kävele katsomaan ja napauta patsasta!';
+    ui.say(t.won ? `Palkintosi seisovat huoneesi omilla pinnoilla. ${how}` : `Nämä patsaat odottavat tähtiäsi. Ne muuttuvat pronssiksi, hopeaksi ja kullaksi. ${how}`, 8, 'kruunu');
     st.driver.visit?.(t.mid, t.list[0]?.at.yaw ?? 0, innerWidth < innerHeight ? 1.75 : 1.2);
     try {
       return await choose<true>((pick) => {

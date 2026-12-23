@@ -61,6 +61,13 @@ export class Trophies {
   readonly mid = new THREE.Vector3();
   private view: { ui: Ui; snd: Orchestra; t: number; focus: Statue | null; hold: number } | null = null;
   private t = 0;
+  /** Onko yksikään patsas jo ansaittu? */
+  get won(): boolean {
+    return this.list.some((s) => s.tier > 0);
+  }
+  get viewing(): boolean {
+    return !!this.view;
+  }
 
   constructor(
     private readonly st: Stage,

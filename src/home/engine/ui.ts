@@ -93,7 +93,9 @@ export class Ui {
   private readonly live = new Map<string, { el: HTMLElement; seen: boolean; html: string; w: number }>();
   private readonly chips = new Map<string, { el: HTMLElement; v: HTMLElement; bar?: HTMLElement; val: string }>();
   private readonly tools = new Map<string, ToolEl>();
-  private pops: { el: HTMLElement; p: P3; t: number }[] = [];
+  private pops: { el: HTMLElement; p: P3; t: number; w: number }[] = [];
+  /** Ruudun reunassa jo olevat nuolilaput: seuraava siirtyy niiden alle. */
+  private edges: { x: number; y: number }[] = [];
   private tipT = 0;
   /** Vapaa alue mittarien ja alareunan korttien välissä (px). */
   private top = 0;
@@ -285,6 +287,8 @@ export class Ui {
       x = below || above ? Math.min(W - m.w - 18, Math.max(m.w + 18, x)) : right ? W - 34 : 34;
       y = below ? this.low - 16 : above ? this.top + 18 : Math.min(H * 0.7, this.low - 24, Math.max(H * 0.25, this.top + 24, q ? y : H * 0.42));
       m.el.dataset.dir = below ? 'down' : above ? 'up' : right ? 'right' : 'left';
+      for (let i = 0; i < 6 && this.edges.some((e) => Math.abs(e.x - x) < 80 && Math.abs(e.y - y) < 34); i++) y += above ? 36 : below ? -36 : y > H * 0.55 ? -36 : 36;
+      this.edges.push({ x, y });
     }
     if (on) x = Math.min(W - m.w - 5, Math.max(m.w + 5, x));
     m.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
@@ -294,7 +298,7 @@ export class Ui {
     if (this.pops.length > 14) this.pops.shift()?.el.remove();
     const el = h(`div.hk-pop${cls ? '.' + cls : ''}`, text);
     this.marks.append(el);
-    this.pops.push({ el, p: { ...p }, t: 0 });
+    this.pops.push({ el, p: { ...p }, t: 0, w: el.offsetWidth / 2 });
   }
 
   /** Ruudun lopussa: vanhentuneet laput pois ja leijuvat tekstit eteenpäin. */
@@ -319,6 +323,7 @@ export class Ui {
       }
       m.seen = false;
     }
+    this.edges.length = 0;
     this.pops = this.pops.filter((p) => {
       p.t += dt;
       if (p.t > 1.1) {
@@ -326,8 +331,9 @@ export class Ui {
         return false;
       }
       const q = st.project({ x: p.p.x, y: p.p.y + p.t * 0.12, z: p.p.z });
-      p.el.hidden = !q;
-      if (q) p.el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%) scale(${(p.t < 0.12 ? 0.5 + p.t * 5 : 1.1 - Math.min(0.1, (p.t - 0.12) * 0.5)).toFixed(2)})`;
+      const x = q ? Math.min(innerWidth - p.w - 6, Math.max(p.w + 6, q.x)) : 0;
+      p.el.hidden = !q || Math.abs(x - q.x) > p.w + 30;
+      if (q) p.el.style.transform = `translate(${x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%) scale(${(p.t < 0.12 ? 0.5 + p.t * 5 : 1.1 - Math.min(0.1, (p.t - 0.12) * 0.5)).toFixed(2)})`;
       p.el.style.opacity = String(Math.min(1, (1.1 - p.t) * 3));
       return true;
     });
