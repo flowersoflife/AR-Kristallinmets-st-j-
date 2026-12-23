@@ -203,7 +203,7 @@ export class Stage {
   /** Tekniset tiedot taukovalikkoon: niistä näkee vian syyn yhdestä kuvakaappauksesta. */
   get tech(): string {
     const n = this.home?.surfaces.length ?? 0;
-    return [`${Math.round(this.rate)} kuvaa/s`, `${n} pintaa`, this.driver.tech, __BUILD__].filter(Boolean).join(' · ');
+    return [`${Math.round(this.rate)} kuvaa/s`, `${n} pintaa`, this.driver.tech, `versio ${__BUILD__.replace(/-/g, '\u2011')}`].filter(Boolean).join(' · ');
   }
   private rate = 30;
 
@@ -298,6 +298,8 @@ export class Stage {
         /* testien keinotekoinen kosketus */
       }
       own = !!this.handler.down?.(touch(e));
+      // Ohjekupla väistyy, kun sormi tähtää.
+      pad.parentElement?.classList.toggle('hold', own);
     });
     pad.addEventListener('pointermove', (e) => {
       if (e.pointerId !== id) return;
@@ -310,6 +312,7 @@ export class Stage {
     const end = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       id = -1;
+      pad.parentElement?.classList.remove('hold');
       const t = touch(e);
       if (own) this.handler.up?.(t);
       if (moved < 14 && t.time < 0.6 && e.type === 'pointerup') this.handler.tap?.(t);

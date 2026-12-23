@@ -1192,11 +1192,15 @@ class Heist implements Run {
   private teach(): void {
     this.coach = new Coach(this.c.ui, [
       { text: 'Kissat vartioivat talven herkkuja. Pysy poissa lyhtyjen valosta!', who: 'kissa', done: () => true, min: 5 },
-      { text: 'Vie puhelin herkun viereen, niin se hyppää koriin. Voit myös napauttaa sitä.', who: 'juusto', done: () => this.bag.length + this.mine > 0, min: 2 },
+      { text: 'Vie puhelin herkun viereen, niin se hyppää koriin. Voit myös napauttaa sitä.', who: 'juusto', done: () => this.bag.length + this.mine > 0, min: 2, at: () => this.nearLoot(), tag: 'Herkku' },
       { text: 'Kanna saalis tonttujen ovelle. Oven luona kissat eivät näe sinua.', who: 'kolo', done: () => this.mine > 0, min: 2 },
       { text: 'Kyykisty huonekalun taakse, niin varjo kasvaa ja lyhty ei osu sinuun.', who: 'silma', done: () => this.mine > 1, min: 6 },
       { text: 'Nopeat askeleet kuuluvat. Lankakerä houkuttelee kissan muualle.', who: 'lanka', done: () => this.over, min: 7 },
-    ]);
+    ], this.c.st);
+  }
+  private nearLoot(): P3 | null {
+    const list = this.loot.filter((l) => l.state === 'room' && !l.hook);
+    return list.length ? list.reduce((a, b) => (a.p.distanceTo(this.me) < b.p.distanceTo(this.me) ? a : b)).p : null;
   }
   private status(): void {
     const { ui } = this.c;
@@ -1474,6 +1478,6 @@ export const HIIRI: GameDef = {
     { pic: 'lanka', text: 'Lankakerä houkuttelee kissat pois, lumipallo sammuttaa lyhdyn.' },
   ],
   levels: LEVELS.map((l) => ({ name: l.name, goal: l.goal })),
-  duo: 'Kaksinpeli vuorotellen',
+  duo: 'Kaksinpeli',
   start: (c, level) => new Heist(c, level),
 };

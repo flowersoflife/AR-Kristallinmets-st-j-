@@ -78,7 +78,7 @@ interface ToolEl {
 /** Sisäpelien käyttöliittymä. Sama juuri on AR-istunnon näyttökerros. */
 export class Ui {
   readonly root = h('div.hk');
-  readonly closeBtn = this.button('hk-round.hk-close', icon('pause'));
+  readonly closeBtn = this.button('hk-round.hk-close', icon('close'));
   readonly soundBtn = this.button('hk-round.hk-sound', icon('sound'));
   readonly stats = h('div.hk-stats');
   readonly dock = h('div.hk-dock');
@@ -88,11 +88,15 @@ export class Ui {
   private readonly marks = h('div.hk-marks');
   private readonly glow = h('div.hk-glow');
   readonly screen = h('div.hk-screen');
-  private readonly live = new Map<string, { el: HTMLElement; seen: boolean; html: string }>();
+  private readonly live = new Map<string, { el: HTMLElement; seen: boolean; html: string; w: number }>();
   private readonly chips = new Map<string, { el: HTMLElement; v: HTMLElement; bar?: HTMLElement; val: string }>();
   private readonly tools = new Map<string, ToolEl>();
   private pops: { el: HTMLElement; p: P3; t: number }[] = [];
   private tipT = 0;
+  /** Vapaa alue mittarien ja alareunan korttien välissä (px). */
+  private top = 0;
+  private low = innerHeight;
+  private areaT = 0;
   onTool: ((id: string) => void) | null = null;
   onTap: (() => void) | null = null;
 
@@ -101,6 +105,15 @@ export class Ui {
     this.screen.hidden = true;
     document.body.append(this.root);
     document.documentElement.classList.add('hk-on');
+  }
+  /** Vasemman yläkulman nappi: tauko pelin aikana, muualla sulkeminen. */
+  corner(ic: 'close' | 'pause', f: (() => void) | null): void {
+    if (this.closeBtn.dataset.ic !== ic) {
+      this.closeBtn.dataset.ic = ic;
+      this.closeBtn.replaceChildren(icon(ic));
+      this.closeBtn.setAttribute('aria-label', ic === 'pause' ? 'Tauko' : 'Sulje');
+    }
+    this.closeBtn.onclick = f;
   }
   accent(c: string): void {
     this.root.style.setProperty('--accent', c);
@@ -236,7 +249,7 @@ export class Ui {
   mark(st: Stage, key: string, p: P3, html: string, cls = '', edge = false): void {
     let m = this.live.get(key);
     if (!m) {
-      m = { el: h('div.hk-mark'), seen: true, html: '' };
+      m = { el: h('div.hk-mark'), seen: true, html: '', w: 0 };
       this.marks.append(m.el);
       this.live.set(key, m);
     }
@@ -244,27 +257,33 @@ export class Ui {
     const q = st.project(p);
     const W = innerWidth;
     const H = innerHeight;
-    const on = q && q.x > -20 && q.x < W + 20 && q.y > -20 && q.y < H + 20;
+    // Mittarien ja korttien alle jäävä lappu piilotetaan tai nostetaan niiden reunalle.
+    const on = q && q.x > -20 && q.x < W + 20 && q.y > this.top && q.y < this.low;
     if (!on && !edge) {
       m.el.hidden = true;
       return;
     }
     m.el.hidden = false;
-    if (m.html !== html) m.el.innerHTML = m.html = html;
-    m.el.className = `hk-mark ${cls} ${on ? '' : 'off'}`;
+    const fresh = m.html !== html;
+    if (fresh) m.el.innerHTML = m.html = html;
+    const c = `hk-mark ${cls} ${on ? '' : 'off'}`;
+    if (m.el.className !== c) m.el.className = c;
+    // Puolikas leveys pitää lapun kokonaan ruudussa.
+    if (fresh) m.w = m.el.offsetWidth / 2;
     let x = q?.x ?? 0;
-    let y = q?.y ?? H * 0.4;
+    let y = on ? Math.min(this.low - 17, Math.max(this.top + 17, q.y)) : (q?.y ?? H * 0.4);
     if (!on) {
       // Ruudun ulkopuolella: nuoli reunaan sinne päin, mihin pitää kääntyä.
       const dx = p.x - st.eye.x;
       const dz = p.z - st.eye.z;
       const right = -st.gaze.z * dx + st.gaze.x * dz > 0;
-      const below = q && q.x > 0 && q.x < W && q.y > H;
-      const above = q && q.x > 0 && q.x < W && q.y < 0;
-      x = below || above ? Math.min(W - 40, Math.max(40, x)) : right ? W - 34 : 34;
-      y = below ? H - 170 : above ? 120 : Math.min(H * 0.7, Math.max(H * 0.25, q ? y : H * 0.42));
+      const below = q && q.x > 0 && q.x < W && q.y >= this.low;
+      const above = q && q.x > 0 && q.x < W && q.y <= this.top;
+      x = below || above ? Math.min(W - m.w - 18, Math.max(m.w + 18, x)) : right ? W - 34 : 34;
+      y = below ? this.low - 16 : above ? this.top + 18 : Math.min(H * 0.7, this.low - 24, Math.max(H * 0.25, this.top + 24, q ? y : H * 0.42));
       m.el.dataset.dir = below ? 'down' : above ? 'up' : right ? 'right' : 'left';
     }
+    if (on) x = Math.min(W - m.w - 5, Math.max(m.w + 5, x));
     m.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
   }
   /** Ylös leijuva teksti huoneen pisteessä. */
@@ -277,6 +296,15 @@ export class Ui {
 
   /** Ruudun lopussa: vanhentuneet laput pois ja leijuvat tekstit eteenpäin. */
   frame(st: Stage, dt: number): void {
+    const now = performance.now();
+    if (now > this.areaT) {
+      this.areaT = now + 250;
+      const tip = this.tip.classList.contains('on') ? this.tip.getBoundingClientRect().bottom : 0;
+      this.top = Math.max(8, this.stats.getBoundingClientRect().bottom, tip);
+      const dock = this.dock.childElementCount ? this.dock.getBoundingClientRect().top : innerHeight;
+      const extra = this.extra.childElementCount ? this.extra.getBoundingClientRect().top : innerHeight;
+      this.low = Math.min(innerHeight - 8, dock || innerHeight, extra || innerHeight);
+    }
     for (const [k, m] of this.live) {
       if (!m.seen) {
         m.el.remove();

@@ -740,13 +740,14 @@ class Spring implements Run {
   }
 
   private teach(): void {
+    let good: P3 | null = null;
     this.coach = new Coach(this.c.ui, [
       { text: 'Halla jäädyttää huonettasi. Kasvata kevät sen tilalle!', who: 'halla', done: () => true, min: 3.6 },
-      { text: 'Napauta lattiaa, sohvaa tai pöytää. Siemen lentää siihen ja kasvattaa kukan.', who: 'kukka2', done: () => this.planted > 0 },
+      { text: 'Napauta lattiaa, sohvaa tai pöytää. Siemen lentää siihen ja kasvattaa kukan.', who: 'kukka2', done: () => this.planted > 0, at: () => (good ??= this.best(1, 'kukka', 60)?.p ?? null), tag: 'Istuta tähän' },
       { text: 'Hyvä! Istuta seuraava vähän kauemmas, niin alue laajenee.', who: 'tytto', done: () => this.planted > 2, min: 3 },
       { text: 'Kun napautat samaa kukkaa uudestaan, se vahvistuu ja työntää jäätä.', who: 'kukka3', done: () => this.hearts.some((h) => h.side === 1 && h.lvl > 1 && h.id > 1), min: 5 },
       { text: 'Korkealta kasvusto valuu alas. Kukka hyllyllä kattaa myös lattian sen alla.', who: 'siemen', done: () => this.left < 20, min: 7 },
-    ]);
+    ], this.c.st);
   }
   private status(): void {
     const { ui } = this.c;

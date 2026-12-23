@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { P3 } from '../../room/geom';
 import { CELL, type Home, type Platform } from '../scan/home';
 import { maskUniforms } from './breach';
-import type { Ray } from './stage';
+import type { Ray, Stage } from './stage';
 import type { Ui } from './ui';
 
 export interface Pick extends P3 {
@@ -70,6 +70,9 @@ export interface Lesson {
   done: () => boolean;
   /** Näkyy ainakin näin kauan (s). */
   min?: number;
+  /** Paikka huoneessa, johon ohje viittaa: lappu ja nuoli osoittavat sinne. */
+  at?: () => P3 | null;
+  tag?: string;
 }
 /** Opastaa ensimmäisellä tasolla askel kerrallaan pelin aikana. */
 export class Coach {
@@ -78,16 +81,33 @@ export class Coach {
   constructor(
     private readonly ui: Ui,
     private readonly list: Lesson[],
+    private readonly st: Stage | null = null,
   ) {}
   get active(): boolean {
     return this.i < this.list.length;
   }
   update(dt: number): void {
+    // Jo tehtyä ei neuvota.
+    while (this.t === 0 && this.active && this.list[this.i].min === undefined && this.list[this.i].done()) this.i++;
     const l = this.list[this.i];
-    if (!l) return;
+    if (!l) {
+      if (this.t === 0 && this.i === this.list.length) {
+        this.i++;
+        this.ui.say('');
+      }
+      return;
+    }
     if (this.t === 0) this.ui.say(l.text, 0, l.who);
     this.t += dt;
-    if (this.t > (l.min ?? 1.2) && l.done()) {
+    const p = this.st && l.at?.();
+    if (p && this.st) {
+      this.ui.mark(this.st, 'ohje', { x: p.x, y: p.y + 0.2, z: p.z }, l.tag ?? 'Tähän', 'gold', true);
+      this.st.fx.ring({ x: p.x, y: p.y + 0.012, z: p.z }, 0.1 + 0.02 * Math.sin(this.t * 5), '#ffd24a', { width: 0.14, dash: 10, spin: 0.2 });
+    }
+    // Pelaaja saa edetä nopeammin kuin ohje: seuraavan askeleen teko riittää.
+    const next = this.list[this.i + 1];
+    const ahead = this.t > 1 && !!next && next.min === undefined && next.done();
+    if ((this.t > (l.min ?? 1.2) && l.done()) || ahead) {
       this.i++;
       this.t = 0;
       if (!this.active) this.ui.say('');

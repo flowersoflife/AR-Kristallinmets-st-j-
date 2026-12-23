@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Volume } from '../src/home/scan/volume';
 import { surfaceNets } from '../src/home/scan/nets';
-import { type ScanShape, fromHome, homeFromBoxes, homeFromScan } from '../src/home/scan/build';
-import { Home, distanceField } from '../src/home/scan/home';
+import { type ScanShape, dropLedges, fromHome, homeFromBoxes, homeFromScan } from '../src/home/scan/build';
+import { Home, type Platform, distanceField } from '../src/home/scan/home';
 import { BEDROOM, EMPTY, KITCHEN, LIVING, MODELS, type RoomModel } from '../src/home/scan/rooms';
 import { roomGeometry } from '../src/home/engine/skin';
 import { walkScan } from './depthsim';
@@ -34,6 +34,26 @@ describe('pinta etäisyyskentästä', () => {
       for (let q = 0; q < mask.length; q++) if (!mask[q]) best = Math.min(best, Math.hypot((c % nx) - (q % nx), Math.floor(c / nx) - Math.floor(q / nx)));
       expect(d[c]).toBeCloseTo(mask[c] ? best : 0, 4);
     }
+  });
+});
+
+describe('valepinnat', () => {
+  const NX = 40;
+  const strip = (id: number, y: number, z0: number, z1: number, x0 = 5, x1 = 25): Platform => {
+    const cells: number[] = [];
+    for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) cells.push(x + z * NX);
+    return { id, kind: 'seat', y, area: cells.length * 0.0025, cells: new Uint32Array(cells), x: 0, z: 0, r: ((z1 - z0) / 2) * 0.05 };
+  };
+  it('sohvan pyöreä etureuna ei ole oma hyllynsä', () => {
+    const seat = strip(1, 0.44, 0, 12);
+    const lip = strip(2, 0.32, 12, 14, 5, 23);
+    expect(dropLedges([seat, lip], NX)).toEqual([seat]);
+  });
+  it('hyllylevyt ja erilliset pienet tasot säilyvät', () => {
+    const low = strip(1, 0.42, 0, 3, 5, 17);
+    const board = strip(2, 0.78, 0, 3, 5, 17);
+    const stool = strip(3, 0.34, 20, 23, 5, 17);
+    expect(dropLedges([low, board, stool], NX).length).toBe(3);
   });
 });
 

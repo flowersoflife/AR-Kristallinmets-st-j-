@@ -338,15 +338,16 @@ class Siege implements Run {
 
   // ---- Opastus ja ohjaus ----
   private teach(): void {
-    const { ui } = this.c;
+    const { ui, st } = this.c;
+    let good: P3 | null = null;
     this.coach = new Coach(ui, [
-      { text: 'Tämä on kotiliesi. Yöllä seinien takaa tulee väkeä, joka haluaa sammuttaa sen.', who: 'tonttu', done: () => true, min: 4.2 },
+      { text: 'Tämä on kotiliesi. Yöllä seinien takaa tulee väkeä, joka haluaa sammuttaa sen.', who: 'tonttu', done: () => true, min: 4.2, at: () => this.at, tag: 'Kotiliesi' },
       { text: 'Valitse alhaalta Jousi.', who: 'jousi', done: () => this.tool !== null || this.towers.length > 0 },
-      { text: 'Napauta paikkaa huonekalun päällä. Mitä korkeammalla, sitä kauemmas jousi yltää. Keltainen alue on sen näkökenttä.', who: 'jousi', done: () => this.towers.length > 0 },
+      { text: 'Napauta paikkaa huonekalun päällä. Mitä korkeammalla, sitä kauemmas jousi yltää. Keltainen alue on sen näkökenttä.', who: 'jousi', done: () => this.towers.length > 0, at: () => (good ??= this.goodSpot('jousi', 1)?.at ?? this.at), tag: 'Hyvä paikka' },
       { text: 'Hyvä! Laita toinenkin tai paina Aloita yö.', who: 'tonttu', done: () => this.phase !== 'prep' },
       { text: 'Joku koputtaa seinään. Käänny katsomaan, mistä ääni kuuluu.', who: 'hiisi', done: () => this.doors.some((d) => d.state === 'open') },
       { text: 'Heitä lumipalloja napauttamalla vihollisia. Pallo lentää myös reiästä ulos.', who: 'lumipallo', done: () => this.kills > 0, min: 3 },
-    ]);
+    ], st);
   }
   private pickTool(k: Kind): void {
     this.closePick();
@@ -1637,6 +1638,26 @@ class Siege implements Run {
   private go: HTMLButtonElement | null = null;
 
   /** Testipelaaja: rakentaa hyville paikoille ja heittää lumipalloja ihmisen tahtiin. skill 0–1. */
+  /** Paikka, josta näkee eniten vihollisten reittejä. */
+  private goodSpot(kind: Kind, skill: number): { at: P3; pl: Platform } | null {
+    const { home } = this.c;
+    let best: { at: P3; pl: Platform } | null = null;
+    let score = 0;
+    for (const pl of home.platforms) {
+      for (const s of home.spots(pl, 0.07, 8, 0.05)) {
+        if (this.towers.some((w) => dist2(w.at, s) < 0.2 && Math.abs(w.at.y - s.y) < 0.1) || dist2(s, this.at) < 0.3) continue;
+        let n = 0;
+        const r = rangeOf(kind, s.y, 1);
+        for (const e of this.entries.filter((_, i) => i % 3 === 0)) for (const q of e.path) if (dist2(q, s) < r && home.los({ x: s.x, y: s.y + 0.12, z: s.z }, { x: q.x, y: 0.08, z: q.z })) n++;
+        n *= skill + (1 - skill) * 2 * Math.random();
+        if (n > score) {
+          score = n;
+          best = { at: { x: s.x, y: s.y, z: s.z }, pl };
+        }
+      }
+    }
+    return best;
+  }
   bot(dt: number, skill = 0.6): void {
     const { home } = this.c;
     this.botT -= dt;
@@ -1646,21 +1667,7 @@ class Siege implements Run {
       const wish = want[this.towers.length % want.length];
       const kind = this.night.tools.includes(wish) ? wish : 'jousi';
       if (this.towers.length < 4 + 4 * skill && this.coins >= TOWERS[kind].cost) {
-        let best: { at: P3; pl: Platform } | null = null;
-        let score = 0;
-        for (const pl of home.platforms) {
-          for (const s of home.spots(pl, 0.07, 8, 0.05)) {
-            if (this.towers.some((w) => dist2(w.at, s) < 0.2 && Math.abs(w.at.y - s.y) < 0.1) || dist2(s, this.at) < 0.3) continue;
-            let n = 0;
-            const r = rangeOf(kind, s.y, 1);
-            for (const e of this.entries.filter((_, i) => i % 3 === 0)) for (const q of e.path) if (dist2(q, s) < r && home.los({ x: s.x, y: s.y + 0.12, z: s.z }, { x: q.x, y: 0.08, z: q.z })) n++;
-            n *= skill + (1 - skill) * 2 * Math.random();
-            if (n > score) {
-              score = n;
-              best = { at: { x: s.x, y: s.y, z: s.z }, pl };
-            }
-          }
-        }
+        const best = this.goodSpot(kind, skill);
         if (best) {
           this.coins -= TOWERS[kind].cost;
           this.addTower(kind, best.at, best.pl);

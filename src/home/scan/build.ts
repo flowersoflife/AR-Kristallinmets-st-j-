@@ -137,6 +137,22 @@ export function growPlatforms(g: { nx: number; nz: number; x0: number; z0: numbe
   return out;
 }
 
+/** Sohvan tai tyynyn pyöreä reuna näyttää mittauksessa kapealta hyllyltä vähän pinnan alla: se ei ole oma pintansa. */
+export function dropLedges(platforms: Platform[], nx: number): Platform[] {
+  return platforms.filter((p) => {
+    if (p.area > 0.1) return true;
+    for (const q of platforms) {
+      if (q === p || q.y - p.y < 0.03 || q.y - p.y > 0.2) continue;
+      const near = new Set<number>();
+      for (const c of q.cells) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) near.add(c + i + j * nx);
+      let n = 0;
+      for (const c of p.cells) if (near.has(c)) n++;
+      if (n > p.cells.length * 0.35) return false;
+    }
+    return true;
+  });
+}
+
 /** Täyttää yhden ruudun reiät ja kolot, joita mittaukseen jää. */
 function closeMask(g: { nx: number; nz: number }, cells: number[]): number[] {
   const { nx, nz } = g;
@@ -291,7 +307,7 @@ export function homeFromScan(vol: Volume, s: ScanShape): { home: HomeData; frame
   dropFloaters(g, solid);
   const planes = (s.planes ?? []).map((p) => ({ y: p.y - s.floorY, poly: p.poly.map((q) => toHome(frame, q)) })).filter((p) => p.y > MIN_PLATFORM_Y && p.y < MAX_PLATFORM_Y && Math.abs(signedArea(p.poly)) > 0.03);
   let platforms = growPlatforms(g, withHeadroom(g, solid, peaks));
-  platforms = mergePlanes(g, solid, platforms, planes);
+  platforms = dropLedges(mergePlanes(g, solid, platforms, planes), nx);
   for (let o = 0; o < F.length; o++) if (F[o] !== F[o]) F[o] = solid[o] ? -0.05 : 0.05;
   const things = skin(g, F, platforms, corners);
   return { home: finish(g, s.height, known, solid, platforms, things), frame };

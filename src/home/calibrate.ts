@@ -19,7 +19,7 @@ const SHOT_GAP = 0.13;
 
 type Mode = 'auto' | 'corners' | 'top';
 
-const NAMES: Record<Platform['kind'], string> = { floor: 'Lattia', low: 'Lava', seat: 'Istuin', table: 'Pöytä', shelf: 'Hylly', high: 'Korkea taso' };
+const NAMES: Record<Platform['kind'], string> = { floor: 'Lattia', low: 'Koroke', seat: 'Matala pinta', table: 'Pöytätaso', shelf: 'Hylly', high: 'Korkea taso' };
 
 /** Mitattu pinta hehkuvana verkkona: pelaaja näkee, mitä puhelin on jo nähnyt. */
 function scanMaterial(u: Record<string, THREE.IUniform>): THREE.ShaderMaterial {

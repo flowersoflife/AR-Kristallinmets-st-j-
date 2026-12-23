@@ -314,6 +314,8 @@ export function places(home: Home, top: number, max = 130): Place[] {
     for (const pl of home.platforms) {
       if (pl.y > top) continue;
       const floor = pl.kind === 'floor';
+      // Kapea ja pieni pinta on useammin mittauksen harha kuin hylly.
+      if (!floor && pl.r < 0.1 && pl.area < 0.1) continue;
       const m = home.margin(pl);
       const mine: Place[] = [];
       const cells = [...pl.cells].sort((a, b) => m[b] - m[a]);

@@ -50,6 +50,7 @@
 .hk-tip.on { opacity: 1; transform: translate(-50%, 0); }
 .hk-tip.who { display: flex; align-items: center; gap: 9px; text-align: left; padding: 7px 17px 7px 9px; }
 .hk-tip.who .hk-pic { width: 58px; height: 58px; flex: none; margin: -14px 0 -2px -3px; }
+.hk.hold .hk-tip.on { opacity: .13; transition-delay: .18s; }
 .hk.menu .hk-tip { display: none; }
 .hk-banner { position: absolute; z-index: 5; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; opacity: 0; }
 .hk-banner b { display: block; font: 400 clamp(2.5rem, 13vw, 4.4rem)/.98 'Lilita One', sans-serif; color: #fff; -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-shadow: 0 7px 0 var(--ink); letter-spacing: .005em; text-wrap: balance; padding: 0 12px; }
@@ -142,10 +143,10 @@
 .hk-panel .hk-ease { margin-top: 12px; font-size: .86rem; font-weight: 800; color: #3f7d2c; }
 .hk-panel .hk-tech { margin-top: 16px; font-size: .74rem; line-height: 1.3; opacity: .55; }
 .hk-ribbon { display: inline-block; margin: -42px auto 12px; padding: 10px 26px 11px; border-radius: 16px; background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--ink), 0 6px 0 3px var(--ink); font: 400 1.7rem/1 'Lilita One', sans-serif; max-width: 100%; }
-.hk-logo { margin: 0 0 14px; text-align: center; font: 400 clamp(2.4rem, 11.5vw, 3.6rem)/.94 'Lilita One', sans-serif; color: #ffe27a; -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-shadow: 0 7px 0 var(--ink); }
-.hk-logo small { display: block; margin-top: 12px; font: 900 1rem/1.25 Nunito, sans-serif; color: #fff; -webkit-text-stroke: 5px var(--ink); text-shadow: none; }
+.hk-logo { margin: -56px 0 14px; text-align: center; font: 400 clamp(2.1rem, 9.7vw, 3.6rem)/.94 'Lilita One', sans-serif; color: #ffe27a; -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-shadow: 0 7px 0 var(--ink); }
+.hk-logo small { display: block; margin-top: 12px; text-wrap: balance; font: 900 1rem/1.25 Nunito, sans-serif; color: #fff; -webkit-text-stroke: 5px var(--ink); text-shadow: none; }
 .hk-games { width: min(100%, 560px); display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; }
-.hk-game { --accent: #e0452f; position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 178px; padding: 10px 10px 11px; border-radius: 25px; text-align: left; color: #fff !important; background: linear-gradient(color-mix(in srgb, var(--accent) 72%, #fff) -10%, var(--accent) 45%, color-mix(in srgb, var(--accent) 62%, #20102a)); box-shadow: 0 0 0 4px var(--ink), 0 8px 0 3px var(--ink); overflow: hidden; transition: transform .1s; animation: hk-in .34s cubic-bezier(.3,1.5,.5,1) both; }
+.hk-game { --accent: #e0452f; position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 170px; padding: 10px 10px 11px; border-radius: 25px; text-align: left; color: #fff !important; background: linear-gradient(color-mix(in srgb, var(--accent) 72%, #fff) -10%, var(--accent) 45%, color-mix(in srgb, var(--accent) 62%, #20102a)); box-shadow: 0 0 0 4px var(--ink), 0 8px 0 3px var(--ink); overflow: hidden; transition: transform .1s; animation: hk-in .34s cubic-bezier(.3,1.5,.5,1) both; }
 .hk-game:active { transform: translateY(5px); }
 .hk-game .hk-pic { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 .hk-game::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 40%, #1a0c22) 62%); }
@@ -164,6 +165,7 @@
 .hk-level.locked { filter: grayscale(1); opacity: .55; }
 .hk-level.next { box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--gold), 0 8px 0 5px var(--ink); }
 .hk-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 13px; margin-top: 20px; }
+.hk-panel .hk-row { gap: 11px; }
 .hk-how { display: grid; gap: 12px; margin: 14px 0 4px; text-align: left; }
 .hk-how > div { display: grid; grid-template-columns: 66px 1fr; align-items: center; gap: 12px; line-height: 1.3; }
 .hk-how .hk-pic { width: 66px; height: 66px; }

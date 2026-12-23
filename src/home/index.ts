@@ -114,7 +114,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string): Promise<voi
         await Promise.race([new Promise((r) => setTimeout(r, manual || start ? 400 : 3600)), closed]);
         first = false;
       }
-      ui.closeBtn.onclick = () => quit(null);
+      ui.corner('close', () => quit(null));
       const extra = mode === 'free' ? [{ id: ':huone', label: 'Vaihda huone', icon: 'room' }] : [{ id: ':mittaa', label: 'Mittaa huone uudelleen', icon: 'room' }];
       const id = start ?? (await shell.hub(GAMES, extra));
       start = undefined;
@@ -135,7 +135,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string): Promise<voi
         scene.dispose();
         ui.hide();
         ui.clear();
-        ui.closeBtn.onclick = () => quit(null);
+        ui.corner('close', () => quit(null));
         if (stage.skin) stage.skin.mesh.visible = false;
         try {
           driver.session.resumeDepthSensing?.();

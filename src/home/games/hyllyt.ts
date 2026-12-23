@@ -353,13 +353,15 @@ class Realm implements Run {
 
   // ---- Opastus ----
   private teach(): void {
+    const own = this.nodes.find((n) => n.owner === 1)!;
+    const near = this.nodes.filter((n) => !n.owner && this.linked(own, n)).sort((a, b) => a.men - b.men || dist3(a.s, own.s) - dist3(b.s, own.s))[0];
     this.coach = new Coach(this.c.ui, [
       { text: 'Punaiset kylät ovat sinun. Kylissä syntyy koko ajan uutta väkeä.', who: 'tonttu', done: () => true, min: 4 },
-      { text: 'Paina sormi oman kylän päälle, vedä harmaaseen kylään ja päästä irti.', who: 'liidokki', done: () => this.sent > 0 },
+      { text: 'Paina sormi oman kylän päälle, vedä harmaaseen kylään ja päästä irti.', who: 'liidokki', done: () => this.sent > 0, at: () => near?.s ?? null, tag: 'Vedä tähän' },
       { text: 'Hienoa! Jos kohde ei mahdu ruutuun, pidä sormi pohjassa ja käännä puhelinta.', who: 'tonttu', done: () => this.taken > 0, min: 4 },
       { text: 'Korkealta liidetään nopeasti ja kauas. Ylöspäin noustaan hitaasti kuumailmapallolla.', who: 'pallo', done: () => this.nodes.filter((n) => n.owner === 1).length >= 3, min: 5 },
       { text: 'Napauta omaa kylää ja paranna sitä. Sitten kohti hiisien kylää!', who: 'talo3', done: () => this.over, min: 5 },
-    ]);
+    ], this.c.st);
   }
 
   // ---- Ohjaus ----
@@ -862,7 +864,7 @@ class Realm implements Run {
     }
     if (this.panel && Math.floor(this.panel.men) !== this.panelMen) this.openPanel(this.panel);
     // Alussa nuoli näyttää, missä päin huonetta oma kylä on.
-    if (this.t < 9 && !this.sent) {
+    if ((this.t < 9 || this.coach?.active) && !this.sent) {
       const n = this.nodes.find((x) => x.owner === 1);
       const q = n && st.project(n.s);
       if (n && (!q || q.x < 0 || q.x > innerWidth || q.y < 0 || q.y > innerHeight)) ui.mark(st, 'home', { x: n.s.x, y: n.s.y + 0.1, z: n.s.z }, 'Kyläsi', 'good', true);

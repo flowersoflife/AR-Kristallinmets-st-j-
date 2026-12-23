@@ -890,6 +890,6 @@ export const VALO: GameDef = {
     { pic: 'toteemi', text: 'Varjopatsas katkaisee vihollisen säteet läheltään.' },
   ],
   levels: LEVELS.map((l) => ({ name: l.name, goal: l.goal })),
-  duo: 'Kaksinpeli vuorotellen',
+  duo: 'Kaksinpeli',
   start: (c, level) => new Net(c, level),
 };

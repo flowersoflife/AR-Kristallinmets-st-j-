@@ -90,6 +90,7 @@ export class Shell {
   private btn(text: string, cls: string, f: () => void, ic = ''): HTMLButtonElement {
     const b = this.ui.button(`hk-btn${cls ? '.' + cls : ''}`, ic ? icon(ic) : null, text);
     b.addEventListener('click', f);
+    if (!text) b.setAttribute('aria-label', ic === 'help' ? 'Näin pelaat' : 'Takaisin');
     return b;
   }
 
@@ -110,7 +111,7 @@ export class Shell {
       });
       const all = games.reduce((s, g) => s + total(g.id), 0);
       const row = h('div.hk-row', ...extra.map((x) => this.btn(x.label, 'soft.small', () => pick(x.id), x.icon)));
-      ui.show(h('h1.hk-logo', 'Neljän seinän sisällä', h('small', all ? `Tähtiä ${all} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}` : 'Kuusi strategiapeliä, joiden kenttä on oma huoneesi')), h('div.hk-games', ...cards), row);
+      ui.show(h('h1.hk-logo', 'Neljän seinän', h('br'), 'sisällä', h('small', all ? `Tähtiä ${all} / ${games.reduce((s, g) => s + g.levels.length * 3, 0)}` : 'Kuusi strategiapeliä, joiden kenttä on oma huoneesi')), h('div.hk-games', ...cards), row);
     }, this.closed);
   }
   private card(g: GameDef): HTMLImageElement {
@@ -130,6 +131,7 @@ export class Shell {
     const { ui } = this;
     ui.accent(g.accent);
     const s = load(g.id);
+    const quit = ui.closeBtn.onclick as (() => void) | null;
     const done = s.stars.filter((x) => x > 0).length;
     return choose<{ level: number; duo: boolean }>((pick) => {
       const next = g.levels.findIndex((_, i) => !s.stars[i]);
@@ -141,14 +143,21 @@ export class Shell {
         b.addEventListener('click', () => pick({ level: i, duo: false }));
         return b;
       });
-      const how = this.btn('Näin pelaat', 'soft.small', () => void this.how(g).then(() => ui.show(panel)), 'help');
+      const back = () => {
+        ui.corner('close', quit);
+        pick({ level: -1, duo: false });
+      };
+      ui.corner('close', back);
+      const how = this.btn(g.duo ? '' : 'Näin pelaat', 'soft.small', () => void this.how(g).then(() => {
+        ui.corner('close', back);
+        ui.show(panel);
+      }), 'help');
       const panel = h(
         'div.hk-panel',
         h('div.hk-ribbon', g.title),
         h('p', g.tagline),
         h('div.hk-levels', ...list),
-        g.duo ? h('div.hk-row', this.btn(g.duo, 'accent.small', () => pick({ level: 0, duo: true }), 'duo')) : null,
-        h('div.hk-row', this.btn('Takaisin', 'soft.small', () => pick({ level: -1, duo: false }), 'back'), how),
+        h('div.hk-row', this.btn(g.duo ? '' : 'Takaisin', 'soft.small', back, 'back'), g.duo ? this.btn(g.duo, 'accent.small', () => pick({ level: 0, duo: true }), 'duo') : null, how),
       );
       ui.show(panel);
     }, this.closed);
@@ -160,6 +169,7 @@ export class Shell {
     s.seen = true;
     store(g.id, s);
     return choose<true>((pick) => {
+      this.ui.corner('close', () => pick(true));
       this.ui.accent(g.accent);
       this.ui.show(
         h(
@@ -198,18 +208,20 @@ export class Shell {
       ui.frame(st, dt);
     };
     const menu = new Promise<'menu' | 'again'>((res) => {
-      ui.closeBtn.onclick = () => {
-        if (this.paused) return;
+      const stop = () => {
         this.paused = true;
         void this.pause(g).then((r) => {
           this.paused = false;
-          if (r === 'go') ui.hide();
-          else if (r) res(r);
+          if (r === 'go') {
+            ui.hide();
+            ui.corner('pause', stop);
+          } else if (r) res(r);
         });
       };
+      ui.corner('pause', stop);
     });
     const r = await Promise.race([result, menu, this.closed]);
-    ui.closeBtn.onclick = null;
+    ui.corner('close', null);
     if (r === null || typeof r === 'string') {
       st.onFrame = null;
       st.handler = {};
@@ -247,6 +259,7 @@ export class Shell {
 
   private pause(g: GameDef): Promise<'go' | 'again' | 'menu' | null> {
     return choose<'go' | 'again' | 'menu'>((pick) => {
+      this.ui.corner('close', () => pick('go'));
       this.ui.show(
         h(
           'div.hk-panel',
@@ -262,6 +275,7 @@ export class Shell {
   private result(g: GameDef, level: number, duo: boolean, o: Outcome): Promise<'menu' | 'again' | 'next' | null> {
     const more = !duo && o.won && level + 1 < g.levels.length;
     return choose<'menu' | 'again' | 'next'>((pick) => {
+      this.ui.corner('close', () => pick('menu'));
       const big = h('div.hk-bigstars', ...[0, 1, 2].map((i) => {
         const s = icon('star', i < o.stars ? 'on' : '');
         s.style.animationDelay = `${0.35 + i * 0.28}s`;

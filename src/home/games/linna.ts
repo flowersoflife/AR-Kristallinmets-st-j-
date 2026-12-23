@@ -91,7 +91,7 @@ interface Seat extends P3 {
   kind: 'thing' | 'floor' | 'isle';
 }
 const SIZES = [0.06, 0.056, 0.052, 0.048, 0.044, 0.04, 0.036, 0.033];
-const PLACE: Record<string, string> = { floor: 'Lattia', low: 'Matala taso', seat: 'Istuin', table: 'Pöytätaso', shelf: 'Hylly', high: 'Korkea taso', isle: 'Taivassaari' };
+const PLACE: Record<string, string> = { floor: 'Lattia', low: 'Koroke', seat: 'Matala pinta', table: 'Pöytätaso', shelf: 'Hylly', high: 'Korkea taso', isle: 'Taivassaari' };
 
 /** Mahtuuko linna pinnalle tässä asennossa ja onko sen yllä tilaa. */
 function fits(home: Home, pl: Platform, x: number, z: number, yaw: number, rx: number, rz: number, h: number): boolean {
@@ -1546,6 +1546,6 @@ export const LINNA: GameDef = {
     { pic: 'pommi', text: 'Pommi, kivi ja tuli ovat vahvoja mutta niitä on vähän. Muurari korjaa linnasi, mutta vie vuoron.' },
   ],
   levels: LEVELS.map((l) => ({ name: l.name, goal: l.goal })),
-  duo: 'Kaksinpeli vuorotellen',
+  duo: 'Kaksinpeli',
   start: (c, level) => new War(c, level),
 };
