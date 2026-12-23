@@ -9,7 +9,7 @@ import { Arc, Coach, dist2, lob, pickSites, seeded } from '../engine/play';
 import { Cat, Puppet, Rig } from '../engine/puppet';
 import { MOODS, type Touch } from '../engine/stage';
 import { h, icon, pic } from '../engine/ui';
-import type { Ctx, GameDef, Outcome, Run } from '../kit';
+import { type Ctx, type GameDef, type Outcome, type Run, points } from '../kit';
 
 interface LevelInfo {
   name: string;
@@ -1136,7 +1136,7 @@ class Heist implements Run {
       title: won ? 'Täydellinen keikka!' : 'Kissat voittivat',
       text: won ? (stars === 3 ? 'Kukaan ei nähnyt vilaustakaan.' : 'Kolme tähteä irtoaa, kun et jää kertaakaan kiinni.') : `${why} Odota, että keila kääntyy, ja liiku varjosta varjoon.`,
       rows: [['Herkut', `${this.mine} / ${this.lv.need}`], ...(this.lv.rival ? [['Harakan saalis', String(this.theirs)] as [string, string]] : []), ['Kiinni jääty', `${this.hits} kertaa`], ['Aika', `${Math.floor(this.t / 60)}:${String(Math.floor(this.t % 60)).padStart(2, '0')}`]],
-      score: this.mine * 1000 - this.hits * 300 - Math.round(this.t),
+      score: points(won, won ? 1 - this.hits * 0.22 - this.t / 400 : (this.mine / this.lv.need) * 0.9),
       hero: won ? 'juusto' : 'kissa',
     };
     if (won && stars < 3) o.title = 'Herkut turvassa!';

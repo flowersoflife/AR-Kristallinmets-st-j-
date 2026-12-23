@@ -9,7 +9,7 @@ import { MOODS, type Touch } from '../engine/stage';
 import { Look } from '../engine/toys';
 import { h, icon } from '../engine/ui';
 import type { Toys } from '../engine/toys';
-import type { Ctx, GameDef, Outcome, Run } from '../kit';
+import { type Ctx, type GameDef, type Outcome, type Run, points } from '../kit';
 import type { RaidGame, RaidHost } from '../raid/host';
 import { DOOR_STATES, KIND_LIST, type Kind, MOB_LIST, type Mob, RAID, type Snap } from '../raid/rules';
 import type { Platform } from '../scan/home';
@@ -234,6 +234,9 @@ class Siege implements Run, RaidGame {
   private handFlash = 0;
   private eyeFlash = 0;
   private shots = 0;
+  /** Omien lumipallojen osumat, yhteensä ja putkeen. */
+  private own = 0;
+  private row = 0;
   /** Vauhdin tasaus: lyhyiden reittien huoneessa viholliset kulkevat hitaammin. */
   private pace = 1;
   private readonly isEndless: boolean;
@@ -1045,6 +1048,18 @@ class Siege implements Run, RaidGame {
     this.logShot(0, from, to, t);
     snd.sfx('throw', 0.8, 0.95 + Math.random() * 0.1);
   }
+  /** Oma osuma: joka viides putkeen palkitaan. */
+  private ownHit(p: P3): void {
+    this.own++;
+    this.row++;
+    if (this.row % 5) return;
+    const { ui, snd } = this.c;
+    const pay = this.raid ? 0 : 3;
+    this.coins += pay;
+    ui.pop({ x: p.x, y: p.y + 0.2, z: p.z }, `${this.row} putkeen!${pay ? ` +${pay}` : ''}`, 'gold');
+    snd.sfx('gem', 0.7, 1 + Math.min(0.5, this.row * 0.02));
+    if (pay) this.status();
+  }
   private eyeHit(o: THREE.Vector3, d: THREE.Vector3): boolean {
     const b = this.boss;
     if (!b || b.open < 0.3) return false;
@@ -1120,6 +1135,7 @@ class Siege implements Run, RaidGame {
           else {
             this.damage(f, b.dmg, { x: f.p.pos.x - b.v.x, y: 0, z: f.p.pos.z - b.v.z }, 0);
             if (b.kind === 'me') {
+              this.ownHit(b.p);
               // Lumipallo työntää kevyitä vihollisia taaksepäin.
               if (f.state === 'walk' && f.kind !== 'peikko') {
                 const l = Math.hypot(b.v.x, b.v.z) || 1;
@@ -1141,13 +1157,16 @@ class Siege implements Run, RaidGame {
         }
         const bo = this.boss;
         if (bo && b.p.distanceTo(bo.eye.pos) < bo.eye.size * 0.6) {
-          if (bo.open > 0.35) this.hitBoss(b.dmg, b.p);
-          else snd.sfx('deny', 0.5);
+          if (bo.open > 0.35) {
+            if (b.kind === 'me') this.ownHit(b.p);
+            this.hitBoss(b.dmg, b.p);
+          } else snd.sfx('deny', 0.5);
           this.splat(b.p, 0.9);
           dead = true;
           break;
         }
         if (bo && bo.state === 'reach' && bo.reach > 0.2 && b.p.distanceTo(bo.hand.pos) < 0.24) {
+          if (b.kind === 'me') this.ownHit(b.p);
           bo.slaps++;
           bo.t = Math.max(0.2, bo.t - 0.35);
           bo.hand.look(Look.Flash, 0.8);
@@ -1165,15 +1184,18 @@ class Siege implements Run, RaidGame {
             b.p.addScaledVector(n as THREE.Vector3, 0.02);
             if (b.kind === 'tykki') this.boom(b.p, b.dmg);
             else this.splat(b.p, 0.8);
+            if (b.kind === 'me') this.row = 0;
             dead = true;
           }
         } else if (now && b.t > 0.03 && home.isSolid(b.p.x, b.p.y, b.p.z)) {
           if (b.kind === 'tykki') this.boom(b.p, b.dmg);
           else this.splat(b.p, b.kind === 'me' ? 0.8 : 0.3);
+          if (b.kind === 'me') this.row = 0;
           dead = true;
         } else if (b.p.y < 0.01) {
           if (b.kind === 'tykki') this.boom(b.p, b.dmg);
           else this.splat(b.p, b.kind === 'me' ? 0.8 : 0.3);
+          if (b.kind === 'me') this.row = 0;
           dead = true;
         }
       }
@@ -1512,7 +1534,9 @@ class Siege implements Run, RaidGame {
   private finish(won: boolean): void {
     const k = this.hp / this.maxHp;
     const waves = this.wave + (won ? 1 : 0);
-    const rows: [string, string][] = [['Torjuttuja', String(this.kills)], ['Lieden hehku', `${Math.round(k * 100)} %`]];
+    const rows: [string, string][] = [['Torjuttuja', String(this.kills)], ['Lieden hehku', `${Math.round(k * 100)} %`], ['Omat osumat', `${this.own} / ${this.shots}`]];
+    // Pisteisiin vaikuttavat lieden hehku, säästetyt kipinät ja oma heittotarkkuus.
+    const aim = (this.own / Math.max(1, this.shots)) * Math.min(1, this.own / Math.max(1, this.kills));
     if (this.raid) {
       this.raid.finish(won);
       const left = Math.max(0, Math.min(RAID.time, this.raid.clock));
@@ -1523,10 +1547,10 @@ class Siege implements Run, RaidGame {
       );
     }
     const o: Outcome = this.isEndless
-      ? { won: true, stars: this.wave >= 12 ? 3 : this.wave >= 8 ? 2 : this.wave >= 4 ? 1 : 0, title: `${this.wave} aaltoa!`, text: this.wave >= 8 ? 'Koti kesti pidempään kuin moni linna.' : 'Yö oli tällä kertaa pidempi. Nosta puolustajat korkealle ja muuraa reiät.', rows: [['Aaltoja', String(this.wave)], ...rows], score: this.wave }
+      ? { won: true, stars: this.wave >= 12 ? 3 : this.wave >= 8 ? 2 : this.wave >= 4 ? 1 : 0, title: `${this.wave} aaltoa!`, text: this.wave >= 8 ? 'Koti kesti pidempään kuin moni linna.' : 'Yö oli tällä kertaa pidempi. Nosta puolustajat korkealle ja muuraa reiät.', rows: [['Aaltoja', String(this.wave)], ...rows], score: this.wave * 100 + Math.round(this.kills * 0.4 + aim * 9) * 10 }
       : won
-        ? { won, stars: k >= 0.9 ? 3 : k >= 0.5 ? 2 : 1, title: k >= 0.9 ? 'Täydellinen puolustus!' : 'Koti pelastui!', text: k >= 0.9 ? 'Yksikään hiisi ei ehtinyt lämmitellä.' : 'Liesi hiipui, mutta ei sammunut. Kolme tähteä saa, kun hehku pysyy yli 90 prosentissa.', rows, score: Math.round(this.hp * 10 + this.kills) }
-        : { won, stars: 0, title: 'Liesi sammui', text: 'Vinkki: laita jouset korkealle, josta ne näkevät koko reitin, ja heitä itse lumipalloja koko ajan.', rows: [['Aaltoja', String(waves)], ...rows], score: this.kills, hero: 'halla' };
+        ? { won, stars: k >= 0.9 ? 3 : k >= 0.5 ? 2 : 1, title: k >= 0.9 ? 'Täydellinen puolustus!' : 'Koti pelastui!', text: k >= 0.9 ? 'Yksikään hiisi ei ehtinyt lämmitellä.' : 'Liesi hiipui, mutta ei sammunut. Kolme tähteä saa, kun hehku pysyy yli 90 prosentissa.', rows, score: points(true, k * 0.45 + Math.min(1, this.coins / 300) * 0.2 + aim * 0.35) }
+        : { won, stars: 0, title: 'Liesi sammui', text: 'Vinkki: laita jouset korkealle, josta ne näkevät koko reitin, ja heitä itse lumipalloja koko ajan.', rows: [['Aaltoja', String(waves)], ...rows], score: points(false, (waves / this.night.waves.length) * 0.7 + Math.min(1, this.kills / 60) * 0.2), hero: 'halla' };
     this.c.end(o);
   }
 

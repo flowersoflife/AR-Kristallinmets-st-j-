@@ -7,7 +7,7 @@ import { LightSheets, type Sheet } from '../engine/sheets';
 import type { Paint } from '../engine/skin';
 import { MOODS, type Touch } from '../engine/stage';
 import { Look } from '../engine/toys';
-import type { Ctx, GameDef, Outcome, Run } from '../kit';
+import { type Ctx, type GameDef, type Outcome, type Run, points } from '../kit';
 import { CELL } from '../scan/home';
 import { Board, type Field, type Move, type Owner, type Place, type Prism, SHADE, TALL, places } from './verkko';
 
@@ -558,7 +558,7 @@ class Net implements Run {
       title: c.duo ? `${name} voitti!` : won ? 'Huone loistaa!' : `${this.lv.foe.name} peitti huoneen`,
       text: c.duo ? 'Vaihtakaa aloittajaa ja ottakaa uusi erä.' : won ? (stars === 3 ? 'Mestarillinen valon verkko!' : 'Kolme tähteä irtoaa, kun johdat vähintään 15 prosenttiyksiköllä.') : 'Suuret kolmiot voittavat pienet. Etsi paikat, joista näkee kauas.',
       rows: [[c.duo ? 'Kulta' : 'Sinun valosi', pc(a)], [c.duo ? 'Violetti' : this.lv.foe.name, pc(b)], ['Vangitut prismat', String(this.captured)]],
-      score: Math.round(a * 1000),
+      score: points(won, won ? lead * 2 + this.captured * 0.03 : a * 1.5),
       hero: won ? 'prisma' : this.lv.foe.model,
     };
     this.later(2.2, () => c.end(o));

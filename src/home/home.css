@@ -130,7 +130,8 @@
 .hk-btn:active { transform: translateY(5px); box-shadow: 0 0 0 3px var(--ink), 0 2px 0 2px var(--ink); }
 .hk-btn.soft { background: linear-gradient(#fffdf6, var(--paper)); }
 .hk-btn.accent { background: linear-gradient(color-mix(in srgb, var(--accent) 78%, #fff), var(--accent)); color: #fff; }
-.hk-btn.small { min-height: 46px; padding: 6px 16px; font-size: 1.08rem !important; border-radius: 15px; }
+.hk-btn.small { min-height: 46px; padding: 6px 14px; font-size: 1.08rem !important; border-radius: 15px; }
+.hk-btn.bare { width: 46px; padding: 0; }
 .hk-btn:disabled { filter: saturate(.2) brightness(.8); }
 
 /* Kortit ja valikot */
@@ -164,16 +165,19 @@
 .hk-game > i { position: absolute; top: 9px; right: 9px; display: flex; align-items: center; gap: 3px; padding: 3px 9px 3px 5px; border-radius: 10px; background: var(--ink); color: #ffd75e; font: 400 1rem/1.1 'Lilita One', sans-serif; font-style: normal; }
 .hk-stars { display: inline-flex; gap: 2px; color: rgba(43,29,46,.22); }
 .hk-stars .on { color: var(--gold); }
-.hk-levels { display: grid; gap: 10px; margin: 13px 0 2px; }
+.hk-levels { display: grid; gap: 9px; margin: 13px 0 2px; }
 .hk-level { display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 1px 11px; padding: 8px 12px 9px 8px; border-radius: 19px; text-align: left; background: #fff; box-shadow: 0 0 0 3px var(--ink), 0 5px 0 2px var(--ink); transition: transform .08s; }
 .hk-level:active { transform: translateY(4px); }
 .hk-level > b { grid-row: 1 / 3; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--accent); color: #fff; font: 400 1.5rem/1 'Lilita One', sans-serif; }
-.hk-level > span:not(.hk-stars) { font: 400 1.16rem/1.12 'Lilita One', sans-serif; }
+.hk-level > span:not(.hk-stars) { font: 400 1.08rem/1.12 'Lilita One', sans-serif; }
 .hk-level > small { grid-column: 2 / 4; font: 700 .86rem/1.2 Nunito, sans-serif; opacity: .8; }
+.hk-level > small > em { float: right; margin-left: 10px; font: 400 .95rem/1.2 'Lilita One', sans-serif; color: #a86200; }
 .hk-level.locked { filter: grayscale(1); opacity: .55; }
 .hk-level.next { box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--gold), 0 8px 0 5px var(--ink); }
 .hk-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 13px; margin-top: 20px; }
-.hk-panel .hk-row { gap: 11px; }
+.hk-panel .hk-row { gap: 10px; }
+.hk-row.big > .hk-btn { width: 100%; max-width: 320px; }
+.hk-panel .hk-row.two { margin-top: 15px; }
 .hk-how { display: grid; gap: 12px; margin: 14px 0 4px; text-align: left; }
 .hk-how > div { display: grid; grid-template-columns: 66px 1fr; align-items: center; gap: 12px; line-height: 1.3; }
 .hk-how .hk-pic { width: 66px; height: 66px; }
@@ -183,6 +187,16 @@
 .hk-bigstars .hk-i:nth-child(2) { width: 94px; height: 94px; margin-top: -14px; }
 .hk-bigstars .on { color: var(--gold); animation: hk-star .5s cubic-bezier(.3,1.8,.5,1) both; }
 @keyframes hk-star { from { transform: scale(2.6) rotate(-40deg); opacity: 0; } }
+.hk-points { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 8px; margin: 2px 0 4px; font-weight: 800; }
+.hk-points > b { font: 400 2.5rem/1 'Lilita One', sans-serif; color: var(--accent); font-variant-numeric: tabular-nums; }
+.hk-best { font-size: .9rem; opacity: .75; }
+.hk-best:empty { display: none; }
+.hk-best.new { align-self: center; padding: 5px 11px 6px; border-radius: 11px; background: var(--ink); color: #ffd75e; opacity: 1; font: 400 1.02rem/1 'Lilita One', sans-serif; animation: hk-star .5s 1.2s cubic-bezier(.3,1.8,.5,1) both; }
+.hk-duel { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 4px 6px; }
+.hk-duel > div { position: relative; display: grid; gap: 4px; padding: 13px 8px 12px; border-radius: 19px; background: #fff; box-shadow: 0 0 0 3px var(--ink), 0 5px 0 2px var(--ink); font-weight: 800; }
+.hk-duel b { font: 400 1.9rem/1 'Lilita One', sans-serif; }
+.hk-duel .top { background: linear-gradient(#ffe69a, var(--gold)); }
+.hk-duel .hk-i { position: absolute; right: -11px; top: -15px; width: 42px; height: 42px; color: #fff3c0; transform: rotate(14deg); }
 .hk-table { display: grid; gap: 7px; margin: 12px auto 0; max-width: 320px; }
 .hk-table div { display: flex; justify-content: space-between; gap: 14px; padding: 6px 13px; border-radius: 11px; background: rgba(43,29,46,.08); }
 .hk-table b { font: 400 1.1rem/1.2 'Lilita One', sans-serif; }

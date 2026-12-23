@@ -16,10 +16,13 @@ export interface Outcome {
   title: string;
   text: string;
   rows?: [string, string][];
-  /** Vertailuluku ennätykselle; suurempi on parempi. */
+  /** Pisteet: ks. points(). */
   score?: number;
   hero?: string;
 }
+/** Kaikkien pelien pisteet samalla asteikolla: voitto 1000 ja suorituksesta (k 0–1) päälle, tappiosta alle 1000. */
+export const points = (won: boolean, k: number): number => (won ? 1000 : 0) + Math.round(Math.min(1, Math.max(0, k)) * 99) * 10;
+const num = (n: number): string => n.toLocaleString('fi-FI');
 /** Käynnissä oleva peli. */
 export interface Run {
   update(dt: number): void;
@@ -62,21 +65,32 @@ interface Save {
   /** Tappiot peräkkäin joka tasolla. */
   lost?: number[];
   seen?: boolean;
+  /** 2 = pisteet yhteisellä asteikolla. */
+  v?: number;
 }
 const KEY = (id: string) => `koti-${id}`;
 export function load(id: string): Save {
   try {
     const s = JSON.parse(localStorage.getItem(KEY(id)) ?? '') as Save;
-    if (Array.isArray(s.stars) && Array.isArray(s.best)) return s;
+    if (Array.isArray(s.stars) && Array.isArray(s.best)) return s.v === 2 ? s : { ...s, best: [], v: 2 };
   } catch {
     /* ei vielä pelattu */
   }
-  return { stars: [], best: [] };
+  return { stars: [], best: [], v: 2 };
 }
 const EASE = 0.15;
 const easing = (id: string, level: number): number => Math.min(0.6, (load(id).lost?.[level] ?? 0) * EASE);
 const store = (id: string, s: Save) => localStorage.setItem(KEY(id), JSON.stringify(s));
 export const total = (id: string): number => load(id).stars.reduce((a, b) => a + (b || 0), 0);
+
+/** Haaste: kaksi pelaajaa yrittää samaa tasoa vuorotellen samalla puhelimella. */
+interface Dare {
+  best: [number, number];
+  turn: 0 | 1;
+  /** Kummallekin sama helpotus kuin ensimmäisellä yrityksellä. */
+  ease: number;
+}
+const WHO = ['Pelaaja 1', 'Pelaaja 2'];
 
 export interface Choice {
   level: number;
@@ -89,6 +103,7 @@ const choose = <T>(build: (pick: Pick<T>) => void, closed: Promise<null>): Promi
 
 export class Shell {
   private paused = false;
+  private dare: Dare | null = null;
   constructor(
     readonly st: Stage,
     readonly ui: Ui,
@@ -99,7 +114,7 @@ export class Shell {
   }
 
   private btn(text: string, cls: string, f: () => void, ic = ''): HTMLButtonElement {
-    const b = this.ui.button(`hk-btn${cls ? '.' + cls : ''}`, ic ? icon(ic) : null, text);
+    const b = this.ui.button(`hk-btn${cls ? '.' + cls : ''}${text ? '' : '.bare'}`, ic ? icon(ic) : null, text);
     b.addEventListener('click', f);
     if (!text) b.setAttribute('aria-label', ic === 'help' ? 'Näin pelaat' : ic === 'again' ? 'Vaihda koodi' : 'Takaisin');
     return b;
@@ -149,7 +164,7 @@ export class Shell {
       const list = g.levels.map((l, i) => {
         // Yhden tason saa aina ohittaa, jos se tuntuu liian vaikealta.
         const open = i <= done + 1;
-        const b = ui.button(`hk-level${open ? '' : '.locked'}${i === next ? '.next' : ''}`, h('b', String(i + 1)), h('span', l.name), open ? stars(s.stars[i] ?? 0) : icon('lock'), h('small', l.goal));
+        const b = ui.button(`hk-level${open ? '' : '.locked'}${i === next ? '.next' : ''}`, h('b', String(i + 1)), h('span', l.name), open ? stars(s.stars[i] ?? 0) : icon('lock'), h('small', s.stars[i] && s.best[i] >= 100 ? h('em', num(s.best[i])) : null, l.goal));
         b.disabled = !open;
         b.addEventListener('click', () => pick({ level: i, duo: false }));
         return b;
@@ -236,10 +251,31 @@ export class Shell {
     }, this.closed);
   }
 
-  /** Pelaa yhden tason loppuun. */
-  async play(g: GameDef, level: number, duo: boolean, home: Home, raid?: RaidHost): Promise<'menu' | 'again' | 'next' | null> {
-    const { ui, st, snd } = this;
+  /** Puhelin vaihtaa kättä haasteessa. */
+  private hand(g: GameDef, level: number, d: Dare): Promise<true | null> {
+    return choose<true>((pick) => {
+      this.ui.corner('close', () => pick(true));
+      this.ui.accent(g.accent);
+      this.ui.show(
+        h(
+          'div.hk-panel',
+          pic(g.hero, 'hk-hero'),
+          h('h2', `${WHO[d.turn]}, sinun vuorosi!`),
+          h('p', `${WHO[1 - d.turn]} sai tasolla “${g.levels[level].name}”`),
+          h('div.hk-points', h('b', num(d.best[1 - d.turn])), 'pistettä'),
+          h('p', 'Pystytkö parempaan?'),
+          h('div.hk-row', this.btn('Pystyn!', '', () => pick(true), 'next')),
+        ),
+      );
+    }, this.closed);
+  }
+
+  /** Pelaa yhden tason loppuun. dare = kaveri yrittää samaa tasoa. */
+  async play(g: GameDef, level: number, duo: boolean, home: Home, raid?: RaidHost): Promise<'menu' | 'again' | 'next' | 'dare' | null> {
+    const { ui, st, snd, dare } = this;
     if (!load(g.id).seen && !(await this.how(g))) return null;
+    if (dare && !(await this.hand(g, level, dare))) return null;
+    const ease = duo ? 0 : (dare?.ease ?? easing(g.id, level));
     ui.hide();
     ui.clear();
     ui.accent(g.accent);
@@ -249,7 +285,7 @@ export class Shell {
     snd.play(TUNES[g.tune] ?? null);
     let over!: (o: Outcome) => void;
     const result = new Promise<Outcome>((res) => (over = res));
-    const run = g.start({ st, ui, snd, home, duo, ease: duo ? 0 : easing(g.id, level), raid, end: (o) => over(o) }, level);
+    const run = g.start({ st, ui, snd, home, duo, ease, raid, end: (o) => over(o) }, level);
     if (new URLSearchParams(location.search).has('manual')) Object.assign(window, { kotiRun: run });
     this.paused = false;
     let lost = 0;
@@ -277,6 +313,7 @@ export class Shell {
     const r = await Promise.race([result, menu, this.closed]);
     ui.corner('close', null);
     if (r === null || typeof r === 'string') {
+      if (r !== 'again') this.dare = null;
       st.onFrame = null;
       st.handler = {};
       run.dispose();
@@ -292,20 +329,32 @@ export class Shell {
     };
     snd.play(null);
     snd.sfx(r.won ? 'win' : 'lose');
+    const score = duo ? 0 : (r.score ?? 0);
+    const old = load(g.id).best[level] ?? 0;
     if (!duo) {
       const s = load(g.id);
-      s.stars[level] = Math.max(s.stars[level] ?? 0, r.stars);
-      s.best[level] = Math.max(s.best[level] ?? 0, r.score ?? 0);
-      for (let i = 0; i < level; i++) s.stars[i] ??= 0;
-      (s.lost ??= [])[level] = r.won ? 0 : (s.lost[level] ?? 0) + 1;
-      for (let i = 0; i < level; i++) s.lost[i] ??= 0;
+      s.best[level] = Math.max(old, score);
+      for (let i = 0; i < level; i++) s.best[i] ??= 0;
+      // Haasteessa pelaa välillä kaveri: hänen tappionsa ei helpota tasoa eikä voittonsa avaa uusia.
+      if (!dare) {
+        s.stars[level] = Math.max(s.stars[level] ?? 0, r.stars);
+        for (let i = 0; i < level; i++) s.stars[i] ??= 0;
+        (s.lost ??= [])[level] = r.won ? 0 : (s.lost[level] ?? 0) + 1;
+        for (let i = 0; i < level; i++) s.lost[i] ??= 0;
+      }
       store(g.id, s);
     }
     await new Promise((res) => setTimeout(res, 1300));
     ui.clear();
-    const out = await this.result(g, level, duo, r);
+    if (dare) dare.best[dare.turn] = Math.max(dare.best[dare.turn], score);
+    const out = dare ? await this.duel(g, dare, score) : await this.result(g, level, duo, r, score, old);
+    if (out === 'dare') {
+      if (dare) dare.turn = dare.best[0] === dare.best[1] ? (dare.turn ? 0 : 1) : dare.best[0] > dare.best[1] ? 1 : 0;
+      else this.dare = { best: [score, 0], turn: 1, ease };
+    } else this.dare = null;
     st.onFrame = null;
     run.dispose();
+    ui.clear();
     st.fx.clear();
     ui.hide();
     return out;
@@ -326,9 +375,43 @@ export class Shell {
     }, this.closed);
   }
 
-  private result(g: GameDef, level: number, duo: boolean, o: Outcome): Promise<'menu' | 'again' | 'next' | null> {
+  /** Haasteen tilanne yhden vuoron jälkeen. */
+  private duel(g: GameDef, d: Dare, score: number): Promise<'menu' | 'dare' | null> {
+    const [a, b] = d.best;
+    const lead = a === b ? -1 : a > b ? 0 : 1;
+    // Häviöllä oleva yrittää seuraavaksi, tasatilanteessa vuoro vaihtuu.
+    const next = lead < 0 ? 1 - d.turn : 1 - lead;
+    return choose<'menu' | 'dare'>((pick) => {
+      this.ui.corner('close', () => pick('menu'));
+      this.ui.show(
+        h(
+          'div.hk-panel',
+          pic(g.hero, 'hk-hero'),
+          h('h2', lead < 0 ? 'Tasapeli!' : `${WHO[lead]} johtaa!`),
+          h('p', lead === d.turn ? `${num(score)} pistettä riitti ohitukseen.` : lead < 0 ? 'Täsmälleen samat pisteet. Kumpi venyy vielä?' : `${num(score)} pistettä ei aivan riittänyt.`),
+          h('div.hk-duel', ...d.best.map((n, i) => h(`div${i === lead ? '.top' : ''}`, h('span', WHO[i]), h('b', num(n)), i === lead ? icon('star') : null))),
+          h('div.hk-row.big', this.btn(`${WHO[next]} yrittää`, '', () => pick('dare'), 'duo')),
+          h('div.hk-row.two', this.btn('Valikkoon', 'soft.small', () => pick('menu'))),
+        ),
+      );
+    }, this.closed);
+  }
+
+  private result(g: GameDef, level: number, duo: boolean, o: Outcome, score: number, old: number): Promise<'menu' | 'again' | 'next' | 'dare' | null> {
     const more = !duo && o.won && level + 1 < g.levels.length;
-    return choose<'menu' | 'again' | 'next'>((pick) => {
+    // Pisteet lasketaan näkyviin tähtien tahdissa.
+    const sum = h('b', '0');
+    const best = h('span.hk-best', score > old ? (old ? 'Uusi ennätys!' : '') : `Ennätys ${num(old)}`);
+    if (score > old && old) best.classList.add('new');
+    const t0 = performance.now() + 380;
+    const count = () => {
+      const k = Math.min(1, Math.max(0, (performance.now() - t0) / 900));
+      sum.textContent = num(Math.round((score * (1 - (1 - k) ** 3)) / 10) * 10);
+      if (k < 1 && !duo) setTimeout(count, 33);
+      else sum.textContent = num(score);
+    };
+    count();
+    return choose<'menu' | 'again' | 'next' | 'dare'>((pick) => {
       this.ui.corner('close', () => pick('menu'));
       const big = h('div.hk-bigstars', ...[0, 1, 2].map((i) => {
         const s = icon('star', i < o.stars ? 'on' : '');
@@ -342,10 +425,12 @@ export class Shell {
           pic(o.hero ?? g.hero, 'hk-hero'),
           h('h2', o.title),
           duo ? null : big,
+          duo ? null : h('div.hk-points', sum, 'pistettä', best),
           h('p', o.text),
           o.rows?.length ? h('div.hk-table', ...o.rows.map(([a, b]) => h('div', a, h('b', b)))) : null,
           duo || o.won ? null : h('p.hk-ease', 'Seuraava yritys on hieman helpompi.'),
-          h('div.hk-row', this.btn('Valikkoon', 'soft', () => pick('menu')), more ? this.btn('Seuraava', '', () => pick('next'), 'next') : this.btn('Uudestaan', '', () => pick('again'), 'again')),
+          h('div.hk-row.big', more ? this.btn('Seuraava taso', '', () => pick('next'), 'next') : this.btn(duo ? 'Uusi erä' : 'Uudestaan', '', () => pick('again'), 'again')),
+          h('div.hk-row.two', this.btn('Valikkoon', 'soft.small', () => pick('menu')), duo ? null : this.btn('Haasta kaveri', 'accent.small', () => pick('dare'), 'duo')),
         ),
       );
     }, this.closed);

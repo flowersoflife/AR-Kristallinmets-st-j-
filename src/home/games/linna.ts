@@ -8,7 +8,7 @@ import { Puppet, Rig } from '../engine/puppet';
 import type { Paint } from '../engine/skin';
 import { MOODS, type Ray, type Touch } from '../engine/stage';
 import { type Ball, type Block, G, MAT, Yard, loadPhysics, physics } from '../engine/yard';
-import type { Ctx, GameDef, Outcome, Run } from '../kit';
+import { type Ctx, type GameDef, type Outcome, type Run, points } from '../kit';
 import type { Home, Platform, RoomHit } from '../scan/home';
 import { type Fort, type FortId, fort } from './linnat';
 
@@ -686,7 +686,7 @@ class War implements Run {
       title: c.duo ? `${w.name} voitti!` : won ? 'Linna valloitettu!' : 'Linnasi kaatui',
       text: c.duo ? 'Vaihtakaa paikkoja ja ottakaa revanssi.' : won ? (stars === 3 ? 'Mestarin tarkkuutta!' : lost > 1 ? 'Pidä omat kristallisi ehjinä, niin saat enemmän tähtiä.' : `Kolme tähteä irtoaa, kun selviät ${lv.par} laukauksella.`) : `${w.gen} tykkimies oli tällä kertaa tarkempi. Kokeile toista paikkaa linnallesi.`,
       rows: [['Laukauksia', String(me.shots)], ['Omia kristalleja jäljellä', `${me.gems} / ${me.total}`], ['Rikottuja paloja', String(this.broke)]],
-      score: won ? 1000 - me.shots * 20 + me.gems * 60 : 0,
+      score: points(won, won ? (me.gems / me.total) * 0.5 + (1 - me.shots / (lv.par * 2.5)) * 0.35 + Math.min(1, this.broke / 60) * 0.15 : 0.9 * (1 - w.gems / w.total) + 0.1 * Math.min(1, this.broke / 60)),
       hero: c.duo ? w.model : won ? 'tonttu' : w.model,
     };
     c.end(o);

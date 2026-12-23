@@ -5,7 +5,7 @@ import { Puppet, Rig } from '../engine/puppet';
 import type { Paint } from '../engine/skin';
 import { MOODS, type Ray, type Touch } from '../engine/stage';
 import { h, icon } from '../engine/ui';
-import type { Ctx, GameDef, Outcome, Run } from '../kit';
+import { type Ctx, type GameDef, type Outcome, type Run, points } from '../kit';
 
 type Kind = 'kyla' | 'torni';
 type Power = 'salama' | 'kilpi' | 'tuuli';
@@ -1001,7 +1001,7 @@ class Realm implements Run {
           : `Kolme tähteä saa alle ${Math.floor(p / 60)}:${String(p % 60).padStart(2, '0')} ajalla. Valtaa korkeat paikat ensin: sieltä liidetään nopeasti minne vain.`
         : 'Vinkki: paranna yksi kylä kunnolla ja iske kahdesta kylästä samaan kohteeseen yhtä aikaa.',
       rows: [['Aika', time], ['Valloituksia', String(this.taken)]],
-      score: won ? Math.max(1, 2000 - s) : this.taken,
+      score: points(won, won ? 1 - s / (this.lv.dusk ?? this.lv.par * 3) : this.taken / 20),
       hero: won ? 'tonttu' : TEAMS[this.lv.foes[0].team].folk,
     };
     this.c.end(o);

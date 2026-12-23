@@ -2,6 +2,7 @@ import './home.css';
 import { timeout } from '../room/view';
 import { calibrate } from './calibrate';
 import { Orchestra } from './engine/audio';
+import { keepAwake } from './engine/awake';
 import { FreeDriver } from './engine/free';
 import { modelThings } from './engine/model';
 import { type Driver, MOODS, Stage } from './engine/stage';
@@ -55,6 +56,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
   const manual = q.has('manual');
   let driver: Driver | null = null;
   let st: Stage | null = null;
+  const rest = keepAwake();
   try {
     const session = mode === 'xr' ? requestHomeXr(ui.root) : null;
     let quit!: (v: null) => void;
@@ -196,6 +198,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
           scene.dispose();
           const r = await shell.play(g, pick.level, pick.duo, home, host);
           if (r === null) return;
+          // 'dare' = kaveri yrittää samaa tasoa samalla puhelimella.
           if (r === 'next') pick = { ...pick, level: pick.level + 1 };
           else if (r === 'menu') {
             start = g.id;
@@ -208,6 +211,7 @@ export async function playHome(mode: 'xr' | 'free', start?: string, net = false)
       }
     }
   } finally {
+    rest();
     if (document.body.contains(ui.root)) await closeAll(ui, snd, st, driver);
   }
 }

@@ -6,7 +6,7 @@ import { Puppet, Rig } from '../engine/puppet';
 import type { Paint } from '../engine/skin';
 import { MOODS, type Touch } from '../engine/stage';
 import { Look } from '../engine/toys';
-import type { Ctx, GameDef, Outcome, Run } from '../kit';
+import { type Ctx, type GameDef, type Outcome, type Run, points } from '../kit';
 import type { Home } from '../scan/home';
 
 type Kind = 'kukka' | 'kulta' | 'liekki';
@@ -1067,7 +1067,7 @@ class Spring implements Run {
       title: won ? (this.lv.folk ? 'Kaikki tontut vapaina!' : this.lv.raze ? 'Jäälinna suli!' : 'Kevät voitti!') : this.lv.folk ? 'Tontut jäivät jäihin' : this.lv.raze ? 'Jäälinna kesti' : 'Halla vei huoneen',
       text: won ? (stars === 3 ? 'Huone kukkii lattiasta ylähyllylle.' : 'Hyvin kasvatettu! Kolmeen tähteen tarvitaan nopeampi alku: istuta kauas ensin, vahvista vasta sitten.') : 'Vinkki: levitä alussa kukkia nopeasti laajalle ja käytä korkeita hyllyjä. Vahvista vasta, kun rajat kohtaavat.',
       rows: [['Kevättä', `${w} %`], ['Jäätä', `${Math.round(this.share.cold * 100)} %`], ['Istutuksia', String(this.planted)], ['Murrettuja jääsydämiä', String(this.broken)]],
-      score: won ? 1000 + w * 5 + Math.round(Math.max(0, this.left)) : w,
+      score: points(won, won ? this.share.warm * 0.6 + (Math.max(0, this.left) / this.lv.time) * 0.4 : this.share.warm),
       hero: won ? 'tytto' : 'halla',
     };
     this.c.end(o);

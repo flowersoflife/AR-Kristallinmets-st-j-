@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { P2, P3 } from '../../room/geom';
 import { Orchestra, TUNES } from '../engine/audio';
+import { keepAwake } from '../engine/awake';
 import { type Breach, WallWorks, wallPaint } from '../engine/breach';
 import { Fig, bursts } from '../engine/fx';
 import { Outside } from '../engine/outside';
@@ -832,6 +833,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
   let driver: OrbitDriver | null = null;
   let run: Attack | null = null;
   let tick = 0;
+  const rest = keepAwake();
   try {
     let news: HouseMsg | null = null;
     let arrive: ((m: HouseMsg) => void) | null = null;
@@ -928,6 +930,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
       snd.play(TUNES.hub);
     }
   } finally {
+    rest();
     clearInterval(tick);
     link.close({ t: 'bye' });
     snd.stop();
