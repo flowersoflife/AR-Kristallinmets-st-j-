@@ -60,16 +60,19 @@ export class OrbitDriver implements Driver {
     const w = Math.max(...xs) - Math.min(...xs);
     const d = Math.max(...zs) - Math.min(...zs);
     const tall = innerHeight > innerWidth;
-    this.yaw = (w > d) === tall ? Math.PI / 2 - 0.22 : -0.22;
+    this.yaw = (w > d) === tall ? Math.PI / 2 - 0.16 : -0.16;
     this.pitch = tall ? 0.95 : 0.86;
     this.at.set((Math.max(...xs) + Math.min(...xs)) / 2, Math.min(0.5, height * 0.2), (Math.max(...zs) + Math.min(...zs)) / 2);
     // Etäisyys kasvaa, kunnes lattian nurkat ja takaseinien yläreuna mahtuvat mittarien ja korttien väliin.
     const v = new THREE.Vector3();
     for (this.dist = 4; this.dist < 24; this.dist += 0.25) {
       this.put(this.yaw, this.pitch, this.dist, this.at);
+      // Takaseinä näkyy täydessä korkeudessa, etuseinä matalana.
+      const mid = this.camera.position.distanceTo(this.at);
       const fit = corners.every((p) => {
-        v.set(p.x * 1.05, 0, p.z * 1.05).project(this.camera);
-        return Math.abs(v.x) < 0.97 && v.y > (tall ? -0.6 : -0.62) && v.y < 0.66;
+        const back = v.set(p.x, this.at.y, p.z).distanceTo(this.camera.position) > mid;
+        v.set(p.x * 1.05, back ? height : 0, p.z * 1.05).project(this.camera);
+        return Math.abs(v.x) < 0.98 && v.y > (tall ? -0.56 : -0.62) && v.y < (tall ? 0.74 : 0.8);
       });
       if (fit) break;
     }

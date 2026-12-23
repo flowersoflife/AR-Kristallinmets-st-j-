@@ -203,6 +203,7 @@ void main(){
     lit = c * (vec3(.40,.48,.72) * (0.5 + 0.75 * max(0.0, dot(n, normalize(vec3(0.5, 0.42, -0.7)))) + 0.55 * max(0.0, n.y)));
     lit += c * vec3(1.0, 0.62, 0.30) * 0.28 * smoothstep(0.35, 0.0, vP.y) * step(vL, 10.5);
   }
+  if (vL > 10.5) lit = c * vec3(.62,.70,.92) * (0.5 + 0.5 * max(0.0, n.y) + 0.35 * max(0.0, dot(n, normalize(vec3(0.5, 0.42, -0.7)))));
   gl_FragColor = vec4(pow(clamp(lit, 0.0, 1.0), vec3(0.94)), 1.0);
 }`;
 
@@ -351,19 +352,17 @@ export class Doll {
     return this.mesh(pos, nor, Pinta.Snow, null, null, null, idx);
   }
 
-  /** Kameran puoleiset seinät madaltuvat, jotta sisälle näkee. */
+  /** Vain takaseinät seisovat täydessä korkeudessa: muut madaltuvat, jotta sisälle ja reikien luo näkee. */
   update(eye: P3, dt: number): void {
     const k = 1 - Math.exp(-dt * 7);
     for (const c of this.cuts) {
-      const out = (eye.x - c.mid.x) * c.n.x + (eye.z - c.mid.z) * c.n.z < 0.35;
-      c.h += ((out ? LOW : this.height) - c.h) * k;
+      const dx = eye.x - c.mid.x;
+      const dz = eye.z - c.mid.z;
+      const back = (dx * c.n.x + dz * c.n.z) / (Math.hypot(dx, dz) || 1) > (c.h > this.height * 0.5 ? 0.56 : 0.66);
+      c.h += ((back ? this.height : LOW) - c.h) * k;
       c.wall.scale.y = c.h;
       c.snow.position.y = c.h;
     }
-  }
-  /** Onko seinä juuri nyt madallettu. */
-  low(wall: number): boolean {
-    return this.cuts[wall].h < this.height * 0.5;
   }
   dispose(): void {
     this.group.removeFromParent();

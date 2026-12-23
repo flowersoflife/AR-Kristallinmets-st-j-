@@ -269,6 +269,11 @@ class Siege implements Run, RaidGame {
     const far = this.entries.map((e) => e.len).sort((a, b) => b - a).slice(0, Math.max(3, Math.ceil(this.entries.length / 2)));
     const mean = far.reduce((a, b) => a + b, 0) / Math.max(1, far.length);
     this.pace = Math.max(0.68, Math.min(1.12, mean / 2.5));
+    if (this.raid) {
+      // Kaveri murtautuu läheltä liettä, joten vauhti lasketaan lyhyimmistä reiteistä.
+      const near = this.spots.map((e) => e.len).sort((a, b) => a - b);
+      this.pace = Math.max(0.6, Math.min(1, (near[Math.floor(near.length / 3)] ?? 2) / 2.6));
+    }
     ui.setTools(this.night.tools.map((k) => ({ id: k, pic: TOWERS[k].pic, name: TOWERS[k].name, cost: TOWERS[k].cost })));
     ui.onTool = (id) => this.pickTool(id as Kind);
     this.startBtn = ui.button('hk-btn.accent', icon('bolt'), 'Aloita yö');
@@ -709,7 +714,7 @@ class Siege implements Run, RaidGame {
   private spawn(k: Mob, d: Door): Foe {
     const { st, home } = this.c;
     const info = MOBS[k];
-    const grow = this.isEndless ? 1 + this.wave * 0.09 : this.night.hard;
+    const grow = this.raid ? RAID.hard + RAID.harder * Math.max(0, 1 - this.raid.clock / RAID.time) : this.isEndless ? 1 + this.wave * 0.09 : this.night.hard;
     const p = mobBody(st.toys, k, info.size * (0.94 + this.rnd() * 0.12));
     const s = (this.rnd() - 0.5) * 0.22;
     const from = home.wallPoint(d.e.wall, d.e.u + s * 1.6, 0, -0.75 - this.rnd() * 0.3);
@@ -1074,7 +1079,7 @@ class Siege implements Run, RaidGame {
     f.p.drop();
     this.kills++;
     snd.sfx('die', 0.8, 0.85 + Math.random() * 0.35);
-    const pay = MOBS[f.kind].pay;
+    const pay = Math.round(MOBS[f.kind].pay * (this.raid ? RAID.pay : 1));
     const c = { x: f.p.pos.x, y: f.p.pos.y + f.p.height * 0.5, z: f.p.pos.z };
     bursts.magic(st.fx, c, '#a8dcff', 0.8);
     ui.pop({ ...c, y: c.y + 0.08 }, `+${pay}`, 'gold');

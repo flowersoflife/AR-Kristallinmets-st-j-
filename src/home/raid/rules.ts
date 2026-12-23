@@ -13,8 +13,13 @@ export const RAID = {
   /** Hyökkääjän voima: alku, katto, kertymä sekunnissa ja sen kasvu hyökkäyksen aikana. */
   power: 40,
   max: 100,
-  regen: 2.7,
-  ramp: 0.011,
+  regen: 3,
+  ramp: 0.036,
+  /** Hyökkääjien kestävyys alussa ja sen kasvu loppuun mennessä. */
+  hard: 0.9,
+  harder: 1.1,
+  /** Kaadetusta saatavien kipinöiden osuus: hyökkääjiä tulee paljon enemmän kuin tavallisena yönä. */
+  pay: 0.6,
   /** Uusi reikä, muuratun avaaminen ja reikien enimmäismäärä. */
   hole: 18,
   reopen: 10,

@@ -17,8 +17,8 @@ import { OrbitDriver } from './orbit';
 import { DOOR_STATES, type GuestMsg, type HostMsg, type HouseMsg, KIND_LIST, MOB_LIST, type Order, RAID, SQUADS, type Snap, type Wish } from './rules';
 
 /** Hahmot ovat nukkekodissa hieman todellista isompia, jotta ne erottuvat puhelimen ruudulta. */
-const BIG = 1.6;
-const RAID_MOOD: Mood = { dark: 0.36, night: '#101c46', sun: 1.25, sunColor: '#b9ccff', env: 0.4, shadow: 0.5 };
+const BIG = 2.05;
+const RAID_MOOD: Mood = { dark: 0.27, night: '#101c46', sun: 1.25, sunColor: '#b9ccff', env: 0.4, shadow: 0.5 };
 const DOOR_W = 0.5;
 const DOOR_H = 0.56;
 const G = 3.2;
@@ -151,10 +151,10 @@ class Attack {
     this.works = new WallWorks(home, st.toys, st.fx);
     this.outside = new Outside(home, st.toys, 0.5);
     st.root.add(this.outside.group);
-    this.hearth = new Rig(st.toys, 'liesi', '#ffffff', 0.4);
+    this.hearth = new Rig(st.toys, 'liesi', '#ffffff', 0.52);
     this.hearth.pos.set(this.at.x, 0, this.at.z);
     this.hearth.yaw = msg.h[2];
-    this.friend = new Puppet(st.toys, 'tonttu', '#5aa8ff', 0.62);
+    this.friend = new Puppet(st.toys, 'tonttu', '#3f8cff', 0.78);
     this.friend.visible = false;
     this.cone = cone();
     st.root.add(this.cone);
@@ -274,8 +274,8 @@ class Attack {
       if (!g) {
         const at = { x: x / 100, y: y / 100, z: z / 100 };
         const small = KIND_LIST[k] === 'jousi' || KIND_LIST[k] === 'muurari';
-        g = { k, body: towerBody(st.toys, KIND_LIST[k]), stand: new Rig(st.toys, 'lava', '#ffffff', (small ? 0.27 : 0.34) * 1.45), at, aim: 0, lvl, out: false, born: 0 };
-        g.body.size *= 1.5;
+        g = { k, body: towerBody(st.toys, KIND_LIST[k]), stand: new Rig(st.toys, 'lava', '#ffffff', (small ? 0.27 : 0.34) * 1.8), at, aim: 0, lvl, out: false, born: 0 };
+        g.body.size *= 1.85;
         g.stand.pos.set(at.x, at.y - 0.035, at.z);
         g.stand.squash.y = 0.6;
         if (g.body instanceof Puppet) g.body.put(at, (deg * Math.PI) / 180);
@@ -484,7 +484,7 @@ class Attack {
     if (!s || this.over !== null) return;
     const left = s.c / 10;
     const prep = left - RAID.time;
-    ui.chip('hp', 'heart', s.hp, { color: '#ff8a3a', hot: s.hp <= 5 });
+    ui.chip('hp', 'heart', s.hp, { color: '#ff8a3a', label: 'liesi', hot: s.hp <= 5 });
     ui.chip('clock', 'clock', prep > 0 ? `Alkaa ${Math.ceil(prep)}` : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, { color: '#8fd0ff', hot: prep <= 0 && left < 20 });
     ui.chip('pw', 'spark', s.pw, { color: '#c79aff', bar: s.pw / RAID.max });
     SQUADS.forEach((q, i) => ui.tool(`s${i}`, { can: s.pw >= q.cost && s.p === 'fight' }));
@@ -505,7 +505,7 @@ class Attack {
       const e = this.best();
       if (e >= 0) ui.mark(st, 'neuvo', this.point(e, 0.62), 'Tästä sisään', 'gold', true);
     } else if (this.step === 1) {
-      if (this.sent) return go(2);
+      if (this.sent || (this.foes.size && this.stepT > 12)) return go(2);
       if (this.snap.p === 'fight') ui.say('Valitse alhaalta, keitä lähetät reiästä sisään.', 0.6, 'halla');
       else ui.say('Reikä murtuu kohta. Vedä sormella ja katso taloa joka puolelta.', 0.6, 'hiisi');
     } else if (this.step === 2) {
@@ -695,12 +695,12 @@ class Attack {
     p.face = e.face;
     p.mode = e.speed > 0.15 ? 'walk' : 'idle';
     p.speed = Math.min(0.8, e.speed) / 4;
-    p.ghost = 0.55;
+    p.ghost = 0.3;
     p.update(dt);
     this.cone.position.set(e.at.x, 0.022, e.at.z);
     this.cone.rotation.y = e.face;
     this.st.fx.ring({ x: e.at.x, y: 0.03, z: e.at.z }, 0.26, '#6fb8ff', { width: 0.1, alpha: 0.9, solid: 0.7 });
-    if (this.over === null) this.ui.mark(this.st, 'kaveri', { x: e.at.x, y: 0.86, z: e.at.z }, 'Kaveri', 'ally');
+    if (this.over === null && this.step === 2) this.ui.mark(this.st, 'kaveri', { x: e.at.x, y: 1.05, z: e.at.z }, 'Kaveri', 'ally');
   }
   private drawGiant(dt: number): void {
     const g = this.giant;
@@ -872,7 +872,7 @@ export async function playRaid(code: string, toys: Promise<ToyData>): Promise<vo
       stage.fx.clear();
       const now: Attack = (run = new Attack(stage, ui, snd, link, msg, house));
       driver.frame(house.home.corners, house.home.height);
-      const jeer = button(ui, 'soft.small', 'Naura', () => now.laugh());
+      const jeer = button(ui, 'soft.small.hk-jeer', 'Naura', () => now.laugh());
       ui.extra.replaceChildren(jeer);
       const end = await Promise.race([
         new Promise<'over' | 'lost'>((res) => {

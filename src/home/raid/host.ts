@@ -50,9 +50,10 @@ export class RaidHost {
   private result: 0 | 1 | null = null;
   private waiting: ((v: true) => void) | null = null;
   private giantUsed = false;
-  private hp = 0;
   /** Milloin update kutsuttiin edellisen kerran: siitä näkee, onko peli tauolla. */
   private idle = 0;
+  /** Tasoitus: hyökkääjän voima kasvaa talon voitosta ja pienenee tappiosta, jotta uusinnoista tulee tiukkoja. */
+  private edge = 1;
   /** Onko kaveri jo pelannut tällä yhteydellä. */
   met = false;
 
@@ -114,11 +115,11 @@ export class RaidHost {
     this.result = null;
     this.giantUsed = false;
     this.houseAt = 0;
-    this.hp = 0;
     this.house(0);
   }
   finish(won: boolean): void {
     this.result = won ? 0 : 1;
+    this.edge = Math.max(0.7, Math.min(1.5, this.edge * (won ? 1.13 : 0.88)));
     this.sentAt = 0;
   }
 
@@ -135,7 +136,7 @@ export class RaidHost {
       } else {
         this.clock -= dt;
         const t = RAID.time - this.clock;
-        if (t > 0) this.power = Math.min(RAID.max, this.power + (RAID.regen + RAID.ramp * t) * dt);
+        if (t > 0) this.power = Math.min(RAID.max, this.power + (RAID.regen + RAID.ramp * t) * this.edge * dt);
       }
       while (this.todo.length) this.obey(this.todo.shift()!, g);
     }
@@ -143,9 +144,6 @@ export class RaidHost {
     if (now - this.sentAt < SNAP_MS) return;
     this.sentAt = now;
     const s = g.raidSnap();
-    // Osuma lieteen antaa hyökkääjälle lisää voimaa.
-    if (this.hp && s.hp < this.hp) this.power = Math.min(RAID.max, this.power + 2 * (this.hp - s.hp));
-    this.hp = s.hp;
     this.link.send({ t: 'snap', id: this.id, z: this.idle > 5 ? 1 : 0, c: Math.max(0, Math.round(this.clock * 10)), pw: Math.floor(this.power), ack: this.last, ...s, ...(this.result === null ? {} : { r: this.result }) });
   }
 
