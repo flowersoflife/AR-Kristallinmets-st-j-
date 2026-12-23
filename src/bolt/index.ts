@@ -4,6 +4,7 @@ import type { LaunchContext } from '../games';
 import { Sound } from '../games/audio';
 import { Hud } from '../games/hud';
 import { GyroView, type RoomView, XrView, requestMarkerXr, timeout } from '../room/view';
+import { loadLook, packLook } from './avatar';
 import { BoltGame, type SharedFrame } from './game';
 import { BOLT_INFO } from './info';
 import { alignToTags, sharedFrame } from './marker/align';
@@ -11,6 +12,7 @@ import { Match } from './match';
 
 export { xrSupported } from '../room/view';
 export { loadFinder } from './detect/finder';
+export { editAvatar } from './editor';
 
 /**
  * Pelaa taikapalloja. code = yhteinen pelikoodi, null = harjoittelu yksin. tags = montako merkkiä pelaajat
@@ -78,10 +80,11 @@ export async function playBolt(ctx: LaunchContext, name: string, code: string | 
     game = new BoltGame({ ...ctx, view, hud, sound, code, frame, tags, realign });
     const id = Math.random().toString(36).slice(2, 10);
     if (code) {
-      net = new DuelNet(code, id, params.get('broker')?.split(','), 'bolt/v1');
+      net = new DuelNet(code, id, params.get('broker')?.split(','), 'bolt/v2');
       net.onStatus = (s) => hud.toast(s, 3);
     }
     game.match = new Match(id, name, net ?? { onMessage: () => {}, send: () => {} }, game);
+    game.match.avatar = packLook(loadLook());
     void net?.connect();
     if (params.has('manual')) Object.assign(window, { boltGame: game });
     await Promise.race([game.play(), quit]);

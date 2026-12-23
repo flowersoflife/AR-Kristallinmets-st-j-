@@ -1,23 +1,66 @@
 import type { LatLon } from '../core/geo';
 import type { NetMessage } from '../duel/net';
+import { packLook, unpackLook } from './avatar';
+
+/** Pallot: tavallinen, iso ja jääpallo, joka vie manaa. */
+export type Shot = 'small' | 'big' | 'ice';
+export type BugKind = 'fly' | 'beetle' | 'spider';
+/** Mikä pelaajaan osui: pallo, tulikärpäsen ammus tai hämähäkin purema. */
+export type Harm = Shot | 'zap' | 'bite';
+export type Spell = Shot | 'shield' | 'heal' | BugKind;
 
 export const BOLT = {
   maxHp: 100,
-  damage: { small: 20, big: 45 },
-  /** Pallon säde metreinä: osumaan riittää, että pallo hipaisee vartaloa. */
-  radius: { small: 0.1, big: 0.25 },
-  cooldownS: { small: 0.7, big: 1.5 },
+  damage: { small: 20, big: 45, ice: 12, zap: 6, bite: 28 },
+  /** Pallon säde metreinä: osumaan riittää, että pallo hipaisee vartaloa. Reilu, koska hahmo on ihmistä leveämpi. */
+  radius: { small: 0.28, big: 0.5, ice: 0.32 },
+  cooldownS: { small: 0.7, big: 1.5, ice: 1 },
+  mana: 100,
+  manaPerS: 8,
+  /** Kaatunut palaa peliin vähintään tällä manalla. */
+  manaBack: 50,
+  cost: { small: 8, big: 24, ice: 18, shield: 20, heal: 35, fly: 35, beetle: 35, spider: 30 },
+  /** Jääpallo vie manaa ja pysäyttää sen palautumisen hetkeksi. */
+  iceMana: 22,
+  freezeS: 3,
+  heal: 35,
+  healWaitS: 6,
+  maxBugs: 3,
+  bugs: { fly: { hp: 20, lifeS: 25 }, beetle: { hp: 45, lifeS: 30 }, spider: { hp: 20, lifeS: 6 } },
+  zapEveryS: 3.5,
+  zapFlightS: 0.9,
   /** Näin kauan nappia pidetään pohjassa, jotta lähtee iso pallo. */
   chargeS: 0.8,
   shieldS: 1.3,
-  shieldWaitS: 5,
+  shieldWaitS: 3,
   downS: 5,
   /** Paluun jälkeen hetken suoja. */
   safeS: 2,
   countdownS: 5,
   roundS: 180,
-  points: { small: 1, big: 2, down: 3 },
+  points: { small: 1, big: 2, ice: 1, zap: 0, bite: 2, down: 3, bug: 1 },
 } as const;
+
+/** Apuötökkä. Omistajan puhelin päättää sen elämistä, ja muut näkevät sen tilaviesteistä. */
+export interface Bug {
+  id: string;
+  owner: string;
+  kind: BugKind;
+  /** Kenen kimppuun se käy; null = harjoittelun maali. */
+  to: string | null;
+  born: number;
+  hp: number;
+  zapAt: number;
+}
+
+export interface Zap {
+  id: string;
+  bug: string;
+  by: string;
+  to: string | null;
+  start: number;
+}
+export type Outcome = 'hit' | 'block' | 'guard' | 'down' | 'safe';
 
 const COLORS = ['#ff6b6b', '#ffd34d', '#7bff8a', '#c38bff', '#ff9f43', '#4dd2ff'];
 const STALE_S = 12;
@@ -41,6 +84,9 @@ export interface Rival {
   /** Mihin asti pelaajan kilpi on pystyssä (oman kellon mukaan). */
   shieldUntil: number;
   seen: number;
+  /** Hahmo pakattuna, ks. avatar.ts. */
+  avatar: number[];
+  bugs: Bug[];
 }
 
 export interface Me {
@@ -54,7 +100,7 @@ export interface Me {
 export interface Incoming {
   id: string;
   by: string;
-  big: boolean;
+  kind: Shot;
   start: number;
   dur: number;
   /** Tähdättiinkö minuun vai menikö pallo muualle. */
@@ -78,17 +124,29 @@ export interface MatchEvents {
   joined(name: string): void;
   left(name: string): void;
   shot(s: Incoming): void;
-  /** Minuun osui, tai kilpi torjui. */
-  hurt(by: Rival | undefined, dmg: number, blocked: boolean, down: boolean): void;
+  /** Minuun osui, tai kilpi tai kuoriainen torjui. */
+  hurt(by: Rival | undefined, kind: Harm, result: Outcome, dmg: number): void;
   dodged(by: Rival | undefined, cm: number): void;
   /** Vahvistus siitä, mitä osumastani seurasi. */
-  landed(who: Rival | undefined, result: 'hit' | 'block' | 'down' | 'safe', points: number): void;
+  landed(who: Rival | undefined, kind: Harm, result: Outcome, points: number): void;
+  /** Tulikärpänen ampuu. Oman kärpäsen osuman ratkaisee tämä puhelin. */
+  zap(z: Zap): void;
+  /** Oma hämähäkki pääsi perille. */
+  bit(b: Bug): void;
+  /** Osuin toisen ötökkään. */
+  bugHit(owner: Rival | undefined, dead: boolean): void;
+  /** Oma ötökkä tuhottiin. */
+  bugLost(b: Bug, by: Rival | undefined): void;
   revived(): void;
   round(phase: 'countdown' | 'go' | 'end', ranks: Rank[]): void;
 }
 
 const num = (v: unknown, or = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : or);
 const nums = (v: unknown, n: number): number[] | null => (Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x)) ? (v as number[]) : null);
+const oneOf = <T extends string>(v: unknown, all: readonly T[], or: T): T => (all.includes(v as T) ? (v as T) : or);
+const SHOTS: readonly Shot[] = ['small', 'big', 'ice'];
+const HARMS: readonly Harm[] = [...SHOTS, 'zap', 'bite'];
+const isBug = (v: unknown): v is BugKind => v === 'fly' || v === 'beetle' || v === 'spider';
 
 /**
  * Pelin tila ja viestit. Ampuja ratkaisee osuman omasta kamerastaan, ja osuman saanut puhelin päättää
@@ -104,6 +162,14 @@ export class Match {
   shieldUntil = 0;
   shieldReady = 0;
   fireReady = 0;
+  mana: number = BOLT.mana;
+  /** Jäässä mana ei palaudu. */
+  frozenUntil = 0;
+  healReady = 0;
+  /** Omat apuötökät. */
+  bugs: Bug[] = [];
+  /** Oma hahmo muille lähetettäväksi. */
+  avatar: number[] = packLook(unpackLook(null));
   incoming: Incoming[] = [];
   round: { id: string; from: number; to: number; started: boolean } | null = null;
   readonly color: string;
@@ -141,9 +207,11 @@ export class Match {
 
   tick(now: number, me: Me): void {
     const wasDown = this.down;
+    if (this.now >= this.frozenUntil) this.mana = Math.min(BOLT.mana, this.mana + BOLT.manaPerS * Math.min(1, Math.max(0, now - this.now)));
     this.now = now;
     if (wasDown && !this.down) {
       this.hp = BOLT.maxHp;
+      this.mana = Math.max(this.mana, BOLT.manaBack);
       this.safeUntil = now + BOLT.safeS;
       this.sendT = 0;
       this.on.revived();
@@ -164,6 +232,7 @@ export class Match {
       this.ended = r.id;
       this.on.round('end', this.ranks());
     }
+    this.moveBugs();
     if (now >= this.sendT) {
       this.sendT = now + 0.5;
       this.sendState(me);
@@ -181,6 +250,8 @@ export class Match {
       hp: this.down ? 0 : this.hp,
       sc: this.score,
       dn: this.downs,
+      av: this.avatar,
+      ...(this.bugs.length && { bg: this.bugs.map((b) => [b.id, b.kind, b.to, Math.round((this.now - b.born) * 100) / 100, b.hp]) }),
       ...(me.gps && { lat: me.gps.pos.lat, lon: me.gps.pos.lon, acc: Math.round(me.gps.acc) }),
       ...(me.heading !== null && { hd: Math.round(me.heading) }),
       ...(me.tags && { mk: me.tags }),
@@ -205,9 +276,14 @@ export class Match {
     this.round = { id, from: this.now + from, to: this.now + to, started: from <= 0 };
     this.score = this.downs = 0;
     this.hp = BOLT.maxHp;
-    this.downUntil = this.shieldUntil = this.shieldReady = this.safeUntil = 0;
+    this.mana = BOLT.mana;
+    this.downUntil = this.shieldUntil = this.shieldReady = this.safeUntil = this.frozenUntil = this.healReady = 0;
     this.incoming = [];
-    for (const r of this.rivals.values()) r.score = r.downs = 0;
+    this.bugs = [];
+    for (const r of this.rivals.values()) {
+      r.score = r.downs = 0;
+      r.bugs = [];
+    }
     this.on.round(from > 0 ? 'countdown' : 'go', []);
   }
 
@@ -221,25 +297,78 @@ export class Match {
     this.enterRound(id, from, to);
   }
 
+  /** Riittääkö mana loitsuun. */
+  affords(s: Spell): boolean {
+    return this.mana >= BOLT.cost[s];
+  }
+
   raiseShield(): boolean {
-    if (this.down || this.now < this.shieldReady) return false;
+    if (this.down || this.now < this.shieldReady || !this.affords('shield')) return false;
+    this.mana -= BOLT.cost.shield;
     this.shieldUntil = this.now + BOLT.shieldS;
     this.shieldReady = this.now + BOLT.shieldWaitS;
     this.net.send('ward', { s: BOLT.shieldS });
     return true;
   }
 
+  heal(): boolean {
+    if (this.down || this.hp >= BOLT.maxHp || this.now < this.healReady || !this.affords('heal')) return false;
+    this.mana -= BOLT.cost.heal;
+    this.healReady = this.now + BOLT.healWaitS;
+    this.hp = Math.min(BOLT.maxHp, this.hp + BOLT.heal);
+    this.sendT = 0;
+    return true;
+  }
+
+  /** Kutsuu apuötökän, joka käy pelaajan to kimppuun. */
+  summon(kind: BugKind, to: string | null): boolean {
+    if (this.down || this.waiting || this.bugs.length >= BOLT.maxBugs || !this.affords(kind)) return false;
+    this.mana -= BOLT.cost[kind];
+    this.bugs.push({ id: `${this.id}:${++this.seq}`, owner: this.id, kind, to, born: this.now, hp: BOLT.bugs[kind].hp, zapAt: this.now + 1.5 });
+    this.sendT = 0;
+    return true;
+  }
+
+  private moveBugs(): void {
+    for (const b of [...this.bugs]) {
+      const foe = b.to === null ? null : this.rivals.get(b.to);
+      const gone = b.to !== null && (!foe || foe.hp <= 0);
+      if (gone) {
+        // Kohde kaatui tai poistui: kärpänen ja kuoriainen vaihtavat kohdetta, hämähäkki juoksee loppuun.
+        const other = [...this.rivals.values()].find((r) => r.hp > 0);
+        if (other && b.kind !== 'spider') b.to = other.id;
+      }
+      if (this.now >= b.born + BOLT.bugs[b.kind].lifeS) {
+        this.bugs = this.bugs.filter((x) => x !== b);
+        this.sendT = 0;
+        if (b.kind !== 'spider' || (b.to !== null && !foe)) continue;
+        if (b.to) this.hit(b.id, b.to, 'bite');
+        this.on.bit(b);
+      } else if (b.kind === 'fly' && this.now >= b.zapAt && !gone) {
+        b.zapAt = this.now + BOLT.zapEveryS;
+        const z: Zap = { id: `${this.id}:${++this.seq}`, bug: b.id, by: this.id, to: b.to, start: this.now };
+        this.net.send('zap', { id: z.id, bug: z.bug, to: z.to });
+        this.on.zap(z);
+      }
+    }
+  }
+
   /** Laukaus muiden nähtäväksi. to = pelaaja, jota kohti tähdättiin. Palauttaa tunnuksen osumaa varten. */
-  shoot(to: string | null, dur: number, big: boolean): string | null {
-    if (this.down || this.waiting || this.now < this.fireReady || this.shielded) return null;
-    this.fireReady = this.now + BOLT.cooldownS[big ? 'big' : 'small'];
+  shoot(to: string | null, dur: number, kind: Shot): string | null {
+    if (this.down || this.waiting || this.now < this.fireReady || this.shielded || !this.affords(kind)) return null;
+    this.mana -= BOLT.cost[kind];
+    this.fireReady = this.now + BOLT.cooldownS[kind];
     const id = `${this.id}:${++this.seq}`;
-    this.net.send('shot', { id, to, dur, big });
+    this.net.send('shot', { id, to, dur, kind });
     return id;
   }
   /** Pallo osui pelaajaan omassa kamerakuvassani. */
-  hit(shot: string, to: string, big: boolean): void {
-    this.net.send('hit', { id: shot, to, big });
+  hit(shot: string, to: string, kind: Harm): void {
+    this.net.send('hit', { id: shot, to, kind });
+  }
+  /** Pallo osui toisen ötökkään. */
+  hitBug(shot: string, b: Bug, kind: Shot): void {
+    this.net.send('bhit', { id: shot, to: b.owner, bug: b.id, kind });
   }
   missed(shot: string, to: string, cm: number): void {
     this.net.send('miss', { id: shot, to, cm });
@@ -268,14 +397,29 @@ export class Match {
         return;
       case 'go': return this.hearRound(m.r);
       case 'shot': {
-        const s: Incoming = { id: String(m.id), by: m.from, big: !!m.big, start: this.now, dur: Math.min(6, Math.max(0.1, num(m.dur, 1))), atMe: m.to === this.id };
+        const s: Incoming = { id: String(m.id), by: m.from, kind: oneOf(m.kind, SHOTS, 'small'), start: this.now, dur: Math.min(6, Math.max(0.1, num(m.dur, 1))), atMe: m.to === this.id };
         this.incoming.push(s);
         return this.on.shot(s);
       }
       case 'hit': {
         if (m.to !== this.id || this.handled.has(String(m.id))) return;
         this.handled.add(String(m.id));
-        return this.takeHit(String(m.id), m.from, !!m.big);
+        return this.takeHit(String(m.id), m.from, oneOf(m.kind, HARMS, 'small'));
+      }
+      case 'zap':
+        return this.on.zap({ id: String(m.id), bug: String(m.bug), by: m.from, to: typeof m.to === 'string' ? m.to : null, start: this.now });
+      case 'bhit': {
+        const b = this.bugs.find((x) => x.id === m.bug);
+        if (m.to !== this.id || !b || this.handled.has(String(m.id))) return;
+        this.handled.add(String(m.id));
+        const dead = this.hurtBug(b, oneOf(m.kind, SHOTS, 'small'), r);
+        return this.net.send('bres', { id: m.id, to: m.from, dead });
+      }
+      case 'bres': {
+        if (m.to !== this.id || this.awarded.has(String(m.id))) return;
+        this.awarded.add(String(m.id));
+        if (m.dead === true) this.score += BOLT.points.bug;
+        return this.on.bugHit(r, m.dead === true);
       }
       case 'miss':
         if (m.to === this.id && !this.down) this.on.dodged(r, num(m.cm));
@@ -283,10 +427,11 @@ export class Match {
       case 'res': {
         if (m.to !== this.id || this.awarded.has(String(m.id))) return;
         this.awarded.add(String(m.id));
-        const res = m.res === 'down' || m.res === 'block' || m.res === 'safe' ? m.res : 'hit';
-        const pts = res === 'hit' || res === 'down' ? BOLT.points[m.big ? 'big' : 'small'] + (res === 'down' ? BOLT.points.down : 0) : 0;
+        const res = oneOf<Outcome>(m.res, ['down', 'block', 'guard', 'safe'], 'hit');
+        const kind = oneOf(m.kind, HARMS, 'small');
+        const pts = res === 'hit' || res === 'down' ? BOLT.points[kind] + (res === 'down' ? BOLT.points.down : 0) : 0;
         this.score += pts;
-        return this.on.landed(r, res, pts);
+        return this.on.landed(r, kind, res, pts);
       }
       case 'look': {
         const look = nums(m.look, 6);
@@ -319,6 +464,8 @@ export class Match {
       tags: num(m.mk),
       shieldUntil: old?.shieldUntil ?? 0,
       seen: this.now,
+      avatar: packLook(unpackLook(m.av)),
+      bugs: this.heardBugs(m, old?.bugs ?? []),
     });
     if (!old) {
       this.sendT = 0; // uusi pelaaja näkee minut heti
@@ -327,17 +474,51 @@ export class Match {
     this.hearRound(m.r);
   }
 
-  private takeHit(id: string, by: string, big: boolean): void {
+  private heardBugs(m: NetMessage, old: Bug[]): Bug[] {
+    if (!Array.isArray(m.bg)) return [];
+    const out: Bug[] = [];
+    for (const v of m.bg.slice(0, BOLT.maxBugs)) {
+      if (!Array.isArray(v) || typeof v[0] !== 'string' || !isBug(v[1])) continue;
+      const was = old.find((b) => b.id === v[0]);
+      const born = this.now - Math.max(0, num(v[3]));
+      // Viestien viive vaihtelee: pieni ero ei saa nykiä juoksevaa hämähäkkiä.
+      out.push({ id: v[0], owner: m.from, kind: v[1], to: typeof v[2] === 'string' ? v[2] : null, born: was && Math.abs(was.born - born) < 0.6 ? was.born : born, hp: num(v[4], 1), zapAt: 0 });
+    }
+    return out;
+  }
+
+  /** true = ötökkä tuhoutui. */
+  private hurtBug(b: Bug, kind: Harm, by: Rival | undefined): boolean {
+    b.hp -= BOLT.damage[kind];
+    this.sendT = 0;
+    if (b.hp > 0) return false;
+    this.bugs = this.bugs.filter((x) => x !== b);
+    this.on.bugLost(b, by);
+    return true;
+  }
+
+  private takeHit(id: string, by: string, kind: Harm): void {
     const r = this.rivals.get(by);
-    const reply = (res: string) => this.net.send('res', { id, to: by, res, big });
+    const reply = (res: Outcome) => this.net.send('res', { id, to: by, res, kind });
     this.incoming = this.incoming.filter((s) => s.id !== id);
     if (this.down || this.waiting || this.now < this.safeUntil) return reply('safe');
     // Viesti tulee hieman pallon perässä, joten juuri laskettu kilpikin vielä torjuu.
     if (this.now < this.shieldUntil + 0.25) {
       reply('block');
-      return this.on.hurt(r, 0, true, false);
+      return this.on.hurt(r, kind, 'block', 0);
     }
-    const dmg = BOLT.damage[big ? 'big' : 'small'];
+    const guard = this.bugs.find((b) => b.kind === 'beetle');
+    if (guard) {
+      reply('guard');
+      this.on.hurt(r, kind, 'guard', 0);
+      this.hurtBug(guard, kind, r);
+      return;
+    }
+    const dmg = BOLT.damage[kind];
+    if (kind === 'ice') {
+      this.mana = Math.max(0, this.mana - BOLT.iceMana);
+      this.frozenUntil = this.now + BOLT.freezeS;
+    }
     this.hp = Math.max(0, this.hp - dmg);
     const down = this.hp <= 0;
     if (down) {
@@ -346,6 +527,6 @@ export class Match {
     }
     this.sendT = 0;
     reply(down ? 'down' : 'hit');
-    this.on.hurt(r, dmg, false, down);
+    this.on.hurt(r, kind, down ? 'down' : 'hit', dmg);
   }
 }

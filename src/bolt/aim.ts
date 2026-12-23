@@ -1,3 +1,5 @@
+import type { Shot } from './match';
+
 /**
  * Taikapallojen tähtäys ja osumat ilman grafiikkaa: missä suunnassa ihminen näkyy, kuka hän on ja
  * osuiko pallo. Kulmat radiaaneja: az = suunta myötäpäivään (-z eteen, +x oikealle), el = korkeuskulma.
@@ -164,7 +166,7 @@ export function impact(ball: Dir, s: Sample, dist: number, radius: number): Impa
 }
 
 /** Lentoaika: läheltäkin ammuttua palloa ehtii väistää, ja kaukaa pallo ei mateleta. */
-export const flightS = (dist: number, big: boolean): number => (0.35 + dist / 18) * (big ? 1.35 : 1);
+export const flightS = (dist: number, kind: Shot): number => (0.35 + dist / 18) * { small: 1, big: 1.35, ice: 0.85 }[kind];
 
 // --- Kuka kuvassa on ---
 

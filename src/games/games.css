@@ -152,8 +152,19 @@ dialog.g-sheet { width: min(100vw, 480px); max-width: none; margin: auto auto 0;
 .g-side { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 44px); width: 88px; height: 88px; padding: 4px; border-radius: 50%; color: #fff; font-weight: 700; background: rgba(8,12,28,.66); border: 2px solid rgba(143,216,255,.8); touch-action: manipulation; }
 .g-side.off { opacity: .5; }
 .g-shield { left: 18px; }
-.g-name { right: 18px; width: 76px; height: 76px; border-color: rgba(255,255,255,.4); }
-.g-start { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 172px); transform: translateX(-50%); width: auto; padding: 14px 26px; border-radius: 16px; font-weight: 700; color: #07101f; background: var(--accent); }
+.g-ice { right: 18px; border-color: #9fe8ff; }
+.g-name { right: 16px; top: calc(env(safe-area-inset-top) + 172px); bottom: auto; width: auto; height: auto; padding: 9px 14px; border-radius: 12px; font-size: .92rem; border: 1px solid rgba(255,255,255,.28); }
+.g-hud.bolt .g-bar.mana { margin-top: 5px; height: 8px; }
+.g-hud.bolt .g-bar.mana i { background: #4da3ff; transition: width .15s linear; }
+.g-hud.bolt .g-bar.mana.frozen i { background: #dff7ff; }
+.g-spells { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 180px); transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
+.g-spells button { position: relative; width: 78px; height: 66px; padding: 5px 2px; display: grid; justify-items: center; align-content: center; gap: 2px; border-radius: 16px; color: #fff; background: rgba(8,12,28,.66); border: 1px solid rgba(255,255,255,.3); touch-action: manipulation; }
+.g-spells button[hidden] { display: none; }
+.g-spells svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.g-spells span { font-size: .72rem; font-weight: 600; }
+.g-spells small { position: absolute; right: -4px; top: -7px; padding: 1px 6px; border-radius: 9px; font-size: .72rem; font-weight: 700; color: #04122b; background: #6fb6ff; }
+.g-spells .off { opacity: .45; }
+.g-start { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 266px); transform: translateX(-50%); width: auto; padding: 14px 26px; border-radius: 16px; font-weight: 700; color: #07101f; background: var(--accent); }
 .g-ward { position: absolute; inset: 0; opacity: 0; transition: opacity .15s; border: 10px solid rgba(143,216,255,.75); box-shadow: inset 0 0 90px rgba(143,216,255,.75); }
 .g-ward.on { opacity: 1; }
 .g-hud.fallen::before { content: ''; position: absolute; inset: 0; background: rgba(40,8,12,.55); }
@@ -172,6 +183,16 @@ dialog.g-sheet { width: min(100vw, 480px); max-width: none; margin: auto auto 0;
 .g-field select { display: block; width: 100%; margin-top: 5px; padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.22); background: #1a2344; color: #fff; font-size: 1rem; }
 .g-field small { display: block; margin-top: 6px; line-height: 1.4; }
 .g-field a { color: var(--accent); }
+/* Hahmon muokkaus */
+.g-avatar[open] { display: flex; flex-direction: column; height: 100dvh; max-height: 100dvh; box-sizing: border-box; border-radius: 0; }
+.g-avatar canvas { flex: 0 0 38dvh; width: 100%; height: 38dvh; touch-action: none; border-radius: 18px; background: radial-gradient(ellipse at 50% 42%, #33407a, #121a3c 72%); }
+.g-picks { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 12px; margin: 0 -4px; }
+.g-picks h3 { margin: 14px 0 7px; font-size: .9rem; font-weight: 600; color: #b9c4dd; }
+.g-chips, .g-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-chips button { flex: 0 0 auto; white-space: nowrap; width: auto; min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: .95rem; color: #fff; background: rgba(255,255,255,.09); border: 2px solid transparent; }
+.g-chips .on { border-color: var(--accent); background: rgba(199,155,255,.2); }
+.g-swatches button { width: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); }
+.g-swatches .on { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* Kaverin hyökkäys: koodikenttä ja kutsu */
 .g-fields:has(.g-code) { grid-template-columns: 1fr; }
 .g-field .g-code { padding: 9px 12px; font: 700 1.9rem/1.2 ui-monospace, 'Roboto Mono', monospace; letter-spacing: .34em; text-indent: .34em; text-align: center; text-transform: uppercase; }

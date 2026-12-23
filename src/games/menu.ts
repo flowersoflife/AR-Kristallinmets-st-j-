@@ -464,6 +464,9 @@ export class GameMenu {
     const close = h('button', 'g-round g-close', '✕');
     const fields = h('div', 'g-fields');
     fields.append(name.l, room.l, marks);
+    const looks = h('button', 'secondary g-wide', 'Muokkaa hahmoa') as HTMLButtonElement;
+    looks.addEventListener('click', () => void bolt?.editAvatar());
+    fields.append(looks);
     const row = h('div', 'buttons');
     row.append(invite, solo, play);
     const note = h('p', 'g-note', 'Kamerakuva ei lähde puhelimesta. Nimi ja sijainti kulkevat julkisen viestipalvelimen kautta, ja koodin tietävä voi nähdä ne. Pelatkaa paikassa, jossa voi liikkua turvallisesti.');
@@ -516,11 +519,11 @@ export class GameMenu {
     if (!s.open) s.showModal();
     // Koodi ladataan etukäteen, koska AR pitää käynnistää heti napin painalluksesta. Samalla latautuu tunnistus.
     let bolt: typeof import('../bolt') | null = null;
-    (solo as HTMLButtonElement).disabled = (play as HTMLButtonElement).disabled = true;
+    looks.disabled = (solo as HTMLButtonElement).disabled = (play as HTMLButtonElement).disabled = true;
     void import('../bolt').then(
       async (m) => {
         bolt = m;
-        (solo as HTMLButtonElement).disabled = (play as HTMLButtonElement).disabled = false;
+        looks.disabled = (solo as HTMLButtonElement).disabled = (play as HTMLButtonElement).disabled = false;
         m.loadFinder().catch(() => {});
         if (!isSamsungBrowser() && (await m.xrSupported())) return;
         pick.value = '0';

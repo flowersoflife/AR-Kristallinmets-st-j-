@@ -73,7 +73,13 @@ Kaksi tai useampi pelaaja ampuu toisiaan taikapalloilla. Osuma ratkeaa kamerakuv
 - `detect/` – ihmisten tunnistus puhelimessa omassa säikeessään (EfficientDet-Lite0, `public/models/person_detector.tflite`). Kuvasta leikataan kohteen ympäriltä neliö, jotta kaukainenkin ihminen erottuu. Kamerakuva ei lähde puhelimesta.
 - `aim.ts` – seuranta, osuman laskenta, pelaajan tunnistus ja kuvakulman tarkentuminen (testattu). Pallo osuu, jos ihminen on pallon kohdalla sillä hetkellä, kun pallo saapuu hänen etäisyydelleen.
 - `match.ts` – säännöt ja viestit (testattu). Ampujan puhelin ratkaisee osuman, osuman saaneen puhelin elämät ja kilven.
+- `avatar.ts`, `editor.ts` – oma hahmo: kuusi lajia, värit, päähine ja varuste. Hahmo tallentuu puhelimeen ja piirtyy muiden kuvassa pelaajan päälle.
+- `bugs.ts` – apuötököiden mallit.
 - `game.ts` – näkymä ja ohjaus.
+
+Loitsut kuluttavat manaa (enintään 100, palautuu 8/s). Hinnat ja vahingot ovat `match.ts`:n `BOLT`-taulukossa. Pallo 8, iso pallo 24, jääpallo 18 (vie manaa ja pysäyttää sen palautumisen), kilpi 20 ja parannus 35.
+
+Apuötököitä voi olla kolme kerralla: tulikärpänen (35) ampuu, kivikuoriainen (35) ottaa osumat omistajansa puolesta ja hämähäkki (30) juoksee puremaan. Omistajan puhelin päättää ötökän elämistä. Jokainen puhelin laskee ötökän paikan omistajan ja kohteen väliseltä linjalta, joten yhteistä koordinaatistoa ei tarvita. Kärpäsen ammuksen väistää astumalla sivulle yli 0,7 m.
 
 GPS ja kompassi vain kertovat, kuka kuvassa näkyvä ihminen on. Kolmen tai useamman pelissä **Kuka?** opettaa pelaajan vaatteiden värit kaikille.
 

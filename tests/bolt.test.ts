@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FovFit, type Seen, Tracker, distFromSize, flightS, gpsClue, identify, impact, lookOf, minCrop, pickCrop, trackAt } from '../src/bolt/aim';
+import { packLook, unpackLook } from '../src/bolt/avatar';
 import { BOLT, Match, type MatchEvents } from '../src/bolt/match';
 import type { NetMessage } from '../src/duel/net';
 
@@ -49,7 +50,7 @@ describe('taikapallojen tähtäys', () => {
     const miss = impact({ az: 0, el: 0 }, at, 10, BOLT.radius.small);
     expect(miss.hit).toBe(false);
     expect(miss.side).toBe('left');
-    expect(miss.missM).toBeCloseTo(2.25 - 0.2295 - 0.1, 2);
+    expect(miss.missM).toBeCloseTo(2.25 - 0.2295 - BOLT.radius.small, 2);
   });
 
   it('odottaa osumahetken jälkeistä kuvaa eikä arvaa vanhasta', () => {
@@ -61,8 +62,9 @@ describe('taikapallojen tähtäys', () => {
   });
 
   it('väistöön jää aikaa myös läheltä', () => {
-    expect(flightS(3, false)).toBeGreaterThan(0.45);
-    expect(flightS(15, true)).toBeGreaterThan(flightS(15, false));
+    expect(flightS(3, 'ice')).toBeGreaterThan(0.4);
+    expect(flightS(3, 'small')).toBeGreaterThan(0.45);
+    expect(flightS(15, 'big')).toBeGreaterThan(flightS(15, 'small'));
   });
 
   it('leikkaus seuraa kohdetta ja etsii välillä muualta', () => {
@@ -153,21 +155,21 @@ describe('taikapallojen moninpeli', () => {
     const { ms: [a, b, c], run, log } = table('a', 'b', 'c');
     expect(a.rivals.size).toBe(2);
     a.startRound();
-    expect(b.shoot('a', 1, false)).toBeNull(); // lähtölaskennassa ei ammuta
+    expect(b.shoot('a', 1, 'small')).toBeNull(); // lähtölaskennassa ei ammuta
     run(BOLT.countdownS + 0.2);
     expect([a, b, c].every((m) => m.round?.started)).toBe(true);
     for (let i = 0; i < 5; i++) {
-      const id = a.shoot('b', 0.8, false)!;
+      const id = a.shoot('b', 0.8, 'small')!;
       expect(id).toBeTruthy();
       expect(b.incoming.at(-1)?.atMe).toBe(true);
       expect(c.incoming.at(-1)?.atMe).toBe(false);
-      a.hit(id, 'b', false);
-      a.hit(id, 'b', false); // sama osuma kahdesti ei vie elämää kahdesti
+      a.hit(id, 'b', 'small');
+      a.hit(id, 'b', 'small'); // sama osuma kahdesti ei vie elämää kahdesti
       run(1);
     }
     expect(b.down).toBe(true);
     expect(a.score).toBe(5 * BOLT.points.small + BOLT.points.down);
-    expect(b.shoot('a', 1, false)).toBeNull();
+    expect(b.shoot('a', 1, 'small')).toBeNull();
     run(BOLT.downS);
     expect(b.hp).toBe(100);
     run(BOLT.roundS);
@@ -178,19 +180,19 @@ describe('taikapallojen moninpeli', () => {
 
   it('kilpi torjuu, ja sen takaa ei ammuta', () => {
     const { ms: [a, b], run } = table('a', 'b');
-    const id = a.shoot('b', 0.5, true)!;
+    const id = a.shoot('b', 0.5, 'big')!;
     expect(b.raiseShield()).toBe(true);
     const seen = () => a.rivals.get('b')!.shieldUntil;
     const until = seen();
     expect(until).toBeGreaterThan(0); // kaveri näkee kilven
-    expect(b.shoot('a', 1, false)).toBeNull();
-    a.hit(id, 'b', true);
+    expect(b.shoot('a', 1, 'small')).toBeNull();
+    a.hit(id, 'b', 'big');
     expect(b.hp).toBe(100);
     expect(a.score).toBe(0);
     run(2);
     expect(seen()).toBe(until); // tilaviesti ei pidennä eikä pyyhi kilpeä
     expect(b.raiseShield()).toBe(false);
-    a.hit(a.shoot('b', 0.5, true)!, 'b', true);
+    a.hit(a.shoot('b', 0.5, 'big')!, 'b', 'big');
     expect(b.hp).toBe(55);
   });
 
@@ -207,5 +209,71 @@ describe('taikapallojen moninpeli', () => {
     for (const [t, d] of [['hit', {}], ['st', { hp: 'x', r: [1, 2] }], ['pose', { p: [1, null] }], ['go', { r: 'x' }], ['look', { who: 'a' }], ['shot', { dur: 1e9 }]] as const) nets[1].send(t, d);
     expect(a.hp).toBe(100);
     expect(a.rivals.get('b')?.hp).toBe(100);
+  });
+
+  it('mana kuluu loitsuihin ja palautuu, ja jääpallo pysäyttää palautumisen', () => {
+    const { ms: [a, b], run } = table('a', 'b');
+    for (let i = 0; i < 4; i++) {
+      expect(a.shoot('b', 1, 'big')).toBeTruthy();
+      a.fireReady = 0;
+    }
+    expect(a.mana).toBe(4);
+    expect(a.shoot('b', 1, 'small')).toBeNull();
+    expect(a.raiseShield()).toBe(false);
+    run(2);
+    expect(a.mana).toBeCloseTo(4 + 2 * BOLT.manaPerS, 1);
+    b.hit('x', 'a', 'ice');
+    const cold = a.mana;
+    run(BOLT.freezeS - 0.2);
+    expect(a.mana).toBe(cold);
+    run(3);
+    expect(a.mana).toBeGreaterThan(cold + 10);
+    a.mana = 100;
+    a.hp = 40;
+    expect(a.heal()).toBe(true);
+    expect(a.hp).toBe(75);
+    expect(a.heal()).toBe(false); // odotusaika
+  });
+
+  it('ötökät näkyvät muille, purevat, suojaavat ja niitä voi ampua', () => {
+    const { ms: [a, b], run, log } = table('a', 'b');
+    a.summon('spider', 'b');
+    run(1);
+    const seen = b.rivals.get('a')!.bugs;
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ kind: 'spider', to: 'b', owner: 'a' });
+    run(BOLT.bugs.spider.lifeS);
+    expect(b.hp).toBe(100 - BOLT.damage.bite);
+    expect(a.score).toBe(BOLT.points.bite);
+    expect(b.rivals.get('a')!.bugs).toHaveLength(0);
+
+    b.summon('beetle', 'a');
+    run(0.1);
+    a.hit('h1', 'b', 'small');
+    expect(b.hp).toBe(100 - BOLT.damage.bite); // kuoriainen otti osuman
+    expect(b.bugs[0].hp).toBe(BOLT.bugs.beetle.hp - BOLT.damage.small);
+    a.hitBug('h2', a.rivals.get('b')!.bugs[0], 'big');
+    a.hitBug('h2', a.rivals.get('b')!.bugs[0], 'big');
+    expect(b.bugs).toHaveLength(0);
+    expect(a.score).toBe(BOLT.points.bite + BOLT.points.bug);
+
+    a.mana = 100;
+    a.summon('fly', 'b');
+    run(6);
+    expect(log.filter((l) => l === 'a zap')).toHaveLength(2);
+    expect(log.filter((l) => l === 'b zap')).toHaveLength(2);
+    a.startRound();
+    expect(a.bugs).toHaveLength(0);
+    expect(a.summon('fly', 'b')).toBe(false); // lähtölaskennassa ei kutsuta
+  });
+
+  it('hahmo kulkee tilaviestissä, ja kelvoton hahmo korvataan', () => {
+    const { ms: [a, b], run, nets } = table('a', 'b');
+    b.avatar = [3, 2, 1, 4, 2];
+    run(1);
+    expect(a.rivals.get('b')!.avatar).toEqual([3, 2, 1, 4, 2]);
+    nets[1].send('st', { av: [99, -1, 'x', 1.5], bg: [['q', 'dragon'], 5, ['z', 'fly', null, 1, 9]] });
+    expect(packLook(unpackLook(a.rivals.get('b')!.avatar))).toEqual(a.rivals.get('b')!.avatar);
+    expect(a.rivals.get('b')!.bugs.map((x) => x.kind)).toEqual(['fly']);
   });
 });
