@@ -121,6 +121,13 @@ export class Stage {
     r.toneMappingExposure = 1.02;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
+    // Oikean puhelimen grafiikkavirhe ei näy muualla: se kirjataan taukovalikon tekniseen riviin.
+    r.debug.onShaderError = (gl, program, vs, fs) => {
+      const log = [vs, fs].map((x) => gl.getShaderInfoLog(x)?.trim()).find(Boolean) || gl.getProgramInfoLog(program)?.trim() || 'tuntematon';
+      this.fault ||= `varjostin ${log.slice(0, 140)}`;
+      console.error('Varjostin ei kääntynyt:', log);
+    };
+    r.domElement.addEventListener('webglcontextlost', () => (this.fault = 'näytönohjain nollautui'));
     this.env = makeEnvironment(r);
     this.scene.environment = this.env;
     this.toys = new Toys(data);
